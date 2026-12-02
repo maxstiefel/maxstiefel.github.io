@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>AIW Observatory</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="frame">
+      <aside>
+        <a class="brand" href="#overview"
+          ><span class="brand-icon" aria-hidden="true"
+            ><i></i><i></i><i></i></span
+          ><span>AIW<span class="brand-sub">Observatory</span></span></a
+        >
+        <nav aria-label="Workspace">
+          <div class="nav-title">Workspace</div>
+          <a data-nav="overview" href="#overview"
+            ><span data-icon="overview"></span>Overview</a
+          ><a data-nav="inbox" href="#inbox"
+            ><span data-icon="inbox"></span>Decision inbox
+            <b id="inbox-count"></b
+          ></a>
+          <div class="nav-title">Portfolios</div>
+          <a data-nav="climatecheck" href="#climatecheck"
+            ><span data-icon="climatecheck"></span>ClimateCheck</a
+          ><a data-nav="academic" href="#academic"
+            ><span data-icon="academic"></span>Academic</a
+          >
+        </nav>
+        <div class="rail-end">
+          <span class="smallmark">MS</span
+          ><span>Max Stiefel<small>Research workspace</small></span>
+        </div>
+      </aside>
+      <div class="workspace">
+        <header class="top">
+          <span class="breadcrumb"
+            >Workspace <span>/</span> <strong id="crumb">Overview</strong></span
+          >
+          <div class="top-actions">
+            <span id="access"></span><button id="lock" hidden>Lock</button>
+          </div>
+        </header>
+        <main id="main" tabindex="-1"></main>
+        <footer><span>AIW Observatory</span><span id="asof"></span></footer>
+      </div>
+    </div>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <dialog id="unlock">
+      <form id="unlock-form">
+        <button type="button" class="close" aria-label="Close">×</button>
+        <div class="tile-icon teal" data-icon="key"></div>
+        <h2>Unlock workspace</h2>
+        <p>
+          Choose your private dashboard key or paste it below. Your browser
+          opens the research snapshot locally.
+        </p>
+        <label for="key-file">Dashboard key file</label
+        ><input type="file" id="key-file" /><label for="key-text"
+          >Or paste access key</label
+        ><input
+          type="password"
+          id="key-text"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <p class="error" id="unlock-error" role="alert"></p>
+        <button class="primary" type="submit">Unlock workspace</button>
+      </form>
+    </dialog>
+  </body>
+</html>
