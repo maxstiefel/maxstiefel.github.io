@@ -4,6 +4,8 @@ const main = $("#main");
 const titles = {
   overview: "Overview",
   inbox: "Decision inbox",
+  usage: "LLM usage",
+  reviews: "AIW reviews",
   climatecheck: "ClimateCheck",
   academic: "Academic",
 };
@@ -13,6 +15,9 @@ const descriptions = {
   academic: "Article development, research findings and manuscript abstracts.",
 };
 const shapes = {
+  usage: '<path d="M3 3v17h18"/><path d="m5 15 5-6 4 2 6-7"/>',
+  reviews:
+    '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4m8-4v4M7 10h10m-10 4h8"/>',
   overview:
     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   inbox: '<path d="M3 14l3-9h12l3 9v5H3z"/><path d="M3 14h5l2 3h4l2-3h5"/>',
@@ -237,6 +242,12 @@ function overview() {
     portfolioCard("academic") +
     "</div>";
   if (data) {
+    h +=
+      '<div class="utility-links"><a href="#usage">' +
+      icon("usage") +
+      '<div><strong>LLM usage</strong><span>Weekly allowance and reset windows</span></div></a><a href="#reviews">' +
+      icon("reviews") +
+      "<div><strong>AIW reviews</strong><span>Direction and follow-up by project</span></div></a></div>";
     const sample = records()
       .filter((p) => questions(p).length)
       .slice(0, 4);
@@ -263,8 +274,46 @@ function overview() {
         })
         .join("") || "No open questions in this snapshot.") +
       "</div>";
+    h += connections();
   }
   return h;
+}
+function connections() {
+  const s = data?.systems;
+  if (!s) return "";
+  const cell = (name, value) =>
+    "<div><dt>" + esc(name) + "</dt><dd>" + esc(value) + "</dd></div>";
+  return (
+    section("Laptop and Studio") +
+    '<dl class="connections panel">' +
+    cell(
+      "Academic laptop",
+      s.laptopObservedAt
+        ? "Controller reported " + time(s.laptopObservedAt)
+        : "Research reports read for this snapshot",
+    ) +
+    cell(
+      "ClimateCheck Studio",
+      s.studioRead
+        ? s.studioObservedAt
+          ? "Controller reported " + time(s.studioObservedAt)
+          : "Model reports read over the home share"
+        : "Showing the last available model reports",
+    ) +
+    cell(
+      "Shared SSD",
+      s.ssdReachable ? "Verified at snapshot time" : "Awaiting reconnection",
+    ) +
+    cell(
+      "Studio decision receiver",
+      s.receiverSeenAt
+        ? (s.receiverState && s.receiverState !== "ready"
+            ? "Waiting for verified storage · "
+            : "Last seen ") + time(s.receiverSeenAt)
+        : "Awaiting its first check-in",
+    ) +
+    "</dl>"
+  );
 }
 function heading(label, title, desc) {
   return (
@@ -378,6 +427,15 @@ function paper(a) {
     (a.abstractEvidence && a.abstractEvidence !== a.source
       ? provenance(a.abstractEvidence)
       : "") +
+    (a.reviewDraft?.abstract
+      ? "<details><summary>Author-review manuscript abstract</summary><h4>" +
+        esc(a.reviewDraft.title) +
+        "</h4><p>" +
+        esc(a.reviewDraft.abstract) +
+        "</p>" +
+        provenance(a.reviewDraft.source) +
+        "</details>"
+      : "") +
     "</article>"
   );
 }
@@ -403,33 +461,84 @@ function timingTable(rs) {
     "</tbody></table></div>"
   );
 }
+function validationTable(p) {
+  const results = p.validation || [];
+  if (!results.length) return "";
+  const label = (r) => [r.scope, r.geography].filter(Boolean).join(" · ");
+  return (
+    '<details class="validation-table"><summary>Compare all ' +
+    results.length +
+    ' reported results in a table</summary><div class="tablewrap"><table class="evidence-table"><thead><tr>' +
+    "<th>Measure</th><th>Result</th><th>Reference and coverage</th><th>Evidence date</th></tr></thead><tbody>" +
+    results
+      .map(
+        (r) =>
+          '<tr><th scope="row">' +
+          esc(r.metric) +
+          "</th><td>" +
+          esc(r.value) +
+          "</td><td>" +
+          esc(r.baseline) +
+          "<small>" +
+          esc(label(r)) +
+          "</small></td><td>" +
+          esc(r.date || r.asOf || "See source") +
+          "</td></tr>",
+      )
+      .join("") +
+    "</tbody></table></div></details>"
+  );
+}
+function processingTimes(records) {
+  if (!records.length)
+    return '<p class="empty">Global workflow timing is unavailable.</p>';
+  // Older snapshots and project-owned records may lack a geographic class.
+  if (!records.some((r) => r.extent)) return timingTable(records);
+  const groups = [
+    ["global", "Global workflow steps"],
+    ["pilot", "Pilot and regional benchmarks"],
+    ["other", "Additional timing records"],
+  ];
+  return groups
+    .map(([key, title]) => {
+      const subset = records.filter(
+        (r) =>
+          (["global", "pilot"].includes(r.extent) ? r.extent : "other") === key,
+      );
+      return subset.length
+        ? "<h3>" + title + "</h3>" + timingTable(subset)
+        : "";
+    })
+    .join("");
+}
 function evidence(p, t) {
   let content = "";
   if (t === "validation") {
-    content =
-      (p.validation || [])
-        .map(
-          (r) =>
-            '<article class="flow panel"><h3>' +
-            esc(r.metric) +
-            "</h3><div><strong>" +
-            esc(r.value) +
-            "</strong>" +
-            (r.baseline ? " · " + esc(r.baseline) : "") +
-            "</div><p>" +
-            esc(r.interpretation) +
-            '</p><p class="meta">' +
-            esc(r.scope) +
-            "</p>" +
-            provenance(r.source) +
-            "</article>",
-        )
-        .join("") ||
-      '<p class="empty">No verified validation reading in this snapshot.</p>';
+    content = validationReport(p) + validationTable(p);
+    const index = p.validationIndex;
+    if (index) {
+      content +=
+        '<details class="source-box"><summary>' +
+        esc(index.title) +
+        "</summary>" +
+        '<p class="chart-caption">The project index links these source records. Each result above identifies the evidence used for that comparison.</p>' +
+        "<ul>" +
+        index.records
+          .map(
+            (r) =>
+              "<li>" +
+              esc(r.title) +
+              " · <code>" +
+              esc(r.path) +
+              "</code></li>",
+          )
+          .join("") +
+        "</ul>" +
+        provenance(index.source) +
+        "</details>";
+    }
   } else {
-    content = (p.timing || []).length
-      ? timingTable(p.timing)
-      : '<p class="empty">Global workflow timing is unavailable.</p>';
+    content = processingTimes(p.timing || []);
     if (p.controllerTiming?.length)
       content +=
         '<details><summary>AIW processing and wait time</summary><p class="muted">Time spent running the development controller in its reporting window.</p>' +
@@ -447,8 +556,10 @@ function projectView(p, tab, ref) {
   const cc = p.group === "climatecheck",
     opts = [
       ["progress", "Progress"],
+      ["review", "AIW review"],
       ...(cc
         ? [
+            ["guide", "Model guide"],
             ["validation", "Validation"],
             ["timing", "Processing time"],
           ]
@@ -477,6 +588,8 @@ function projectView(p, tab, ref) {
     "</select>" +
     heading(titles[p.group], p.name, date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
+  if (tab === "guide") return h + modelGuide(p);
+  if (tab === "review") return h + reviewCard(data.reviews?.[p.group]?.[p.id]);
   if (tab === "questions")
     return (
       h +
@@ -515,6 +628,13 @@ function projectView(p, tab, ref) {
     "</p>" +
     (p.gate ? pill("Next gate · " + p.gate) : "") +
     "</section></div>";
+  if (cc && p.modelGuide?.plainSummary)
+    h +=
+      '<div class="guide-preview"><div><h3>About this model</h3><p>' +
+      esc(p.modelGuide.plainSummary) +
+      '</p></div><a class="button" href="' +
+      href(p.group, p.id, "guide") +
+      '">Explore model guide</a></div>';
   if (p.scienceReview?.text)
     h +=
       section("Scientific review") +
@@ -702,13 +822,17 @@ function route() {
   if (!Object.hasOwn(titles, g)) g = "overview";
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
-    g === "overview"
-      ? overview()
-      : g === "inbox"
-        ? inbox()
-        : p
-          ? projectView(p, tab, ref)
-          : groupView(g, tab);
+    g === "usage"
+      ? usagePage()
+      : g === "reviews"
+        ? reviewsPage()
+        : g === "overview"
+          ? overview()
+          : g === "inbox"
+            ? inbox()
+            : p
+              ? projectView(p, tab, ref)
+              : groupView(g, tab);
   $("#crumb").textContent = p ? p.name : titles[g];
   document.title = (p ? p.name : titles[g]) + " · AIW Observatory";
   document.querySelectorAll("[data-nav]").forEach((a) => {
@@ -749,6 +873,7 @@ function route() {
     };
     inboxRows();
   }
+  wireResearchViews();
   contours();
   if (ref) {
     Array.from(main.querySelectorAll("[data-ref]"))
