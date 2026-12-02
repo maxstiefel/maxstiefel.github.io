@@ -1,0 +1,80 @@
+"use strict";
+
+function catalogVersionKind(version) {
+  if (version.kind === "served" && version.evidenceLevel === "serving-inventory") return "Documented route";
+  return {served:"Served product", development:"In development", inventory:"Inventory record"}[version.kind] || version.status || "Recorded version";
+}
+function briefSources(sources) {
+  if (!sources?.length) return "";
+  return '<details class="source-box"><summary>Provenance and source records</summary><ul>' +
+    sources.map(s=>'<li><strong>'+esc(s.label)+'</strong><small class="source">'+esc(s.path)+'</small></li>').join("")+'</ul></details>';
+}
+function briefText(value) {
+  return Array.isArray(value) ? list(value) : '<p>'+esc(value)+'</p>';
+}
+function briefVersion(p,v) {
+  const examples=v.examples||[];
+  const charts=(v.charts||[]).filter(c=>c.values?.length);
+  return '<article class="panel flow product-version"><div class="card-top">'+pill(catalogVersionKind(v), v.kind==="development"?"plum":"")+
+    '<span class="meta">'+esc(v.asOf||"")+'</span></div><h2>'+esc(v.label)+'</h2><p class="lead">'+esc(v.headline)+'</p>'+
+    (v.pdf?'<button type="button" class="primary" data-brief-pdf="'+esc(v.id)+'">Download one-page PDF</button>':'')+
+    '<div class="brief-sections"><section><h3>What changed</h3>'+briefText(v.whatChanged)+'</section><section><h3>How it works</h3>'+briefText(v.method)+'</section></div>'+
+    '<h3>Client change notes</h3>'+briefText(v.clientImpact)+
+    (examples.length?'<h3>Examples</h3><div class="brief-examples">'+examples.map(e=>'<div><strong>'+esc(e.value)+'</strong><b>'+esc(e.label)+'</b><p>'+esc(e.detail)+'</p></div>').join('')+'</div>':'')+
+    (mapLayers(v.mapPoints||[]).length?'<section class="atlas panel" data-brief-map="'+esc(v.id)+'">'+selectList('Mapped example','data-brief-layer',mapLayers(v.mapPoints).map(l=>l.label))+'<div data-brief-sites></div></section>':'')+
+    charts.map(c=>'<section class="plot-panel">'+barChart({title:c.title,metric:c.title,unit:c.unit,description:c.description,series:c.values,source:c.source})+'</section>').join('')+
+    '<h3>Coverage and limitations</h3><p>'+esc(v.geography)+'</p>'+briefText(v.limitations)+briefSources(v.sources)+'</article>';
+}
+function productsPage(id,vid) {
+  let html=heading('ClimateCheck','Product library','Compare what clients receive with the models in development. Download a one-page brief for a recorded version.');
+  if (!data) return html+lockline();
+  const catalog=data.productCatalog||{}, products=catalog.products||[];
+  const warning=(catalog.warnings||[]).map(v=>'<p class="warnings">'+esc(v)+'</p>').join('');
+  const p=products.find(p=>p.id===id);
+  if (!p) {
+    html+=warning+(catalog.summary?'<p class="lead">'+esc(catalog.summary)+'</p>':'')+'<div class="catalog-filter"><label for="product-find">Find a product</label><input type="search" id="product-find" placeholder="Search by hazard, geography or release"></div><div class="catalog-grid">';
+    for (const product of products) {
+      const vs=product.versions||[];
+      const tags=[...new Set(vs.map(catalogVersionKind))];
+      const search=[product.name,product.description,...vs.flatMap(v=>[v.geography,v.label,v.status])].join(' ');
+      html+='<a class="product-tile" data-product-search="'+esc(search.toLowerCase())+'" href="'+href("products",product.id)+'"><h2>'+esc(product.name)+'</h2><p>'+esc(product.description)+'</p><div>'+tags.map(t=>pill(t)).join(' ')+'</div></a>';
+    }
+    return html+'</div><p class="empty" id="catalog-empty" '+(products.length?'hidden':'')+'>No matching product records.</p>';
+  }
+  const versions=p.versions||[],v=versions.find(v=>v.id===vid)||versions[0];
+  html='<a class="back" href="#products">All ClimateCheck products</a>'+heading("ClimateCheck product",p.name,p.description);
+  if(p.developmentIds?.length)html+='<p>'+p.developmentIds.map(k=>'<a href="'+href('climatecheck',k,'guide')+'">Open the '+esc(rows('climatecheck').find(m=>m.id===k)?.name||k)+' model guide</a>').join(' · ')+'</p>';
+  if(!v)return html+warning+'<p class="empty">The tracker lists this product. A version-specific source is still needed.</p>';
+  html+='<div class="section-head"><h2>Versions and coverage</h2></div><div class="tablewrap panel"><table class="evidence-table"><thead><tr><th>Version or surface</th><th>Evidence status</th><th>Geography</th><th>Evidence date</th></tr></thead><tbody>'+
+   versions.map(x=>'<tr><th scope="row"><a href="'+href('products',p.id,x.id)+'" '+(v===x?'aria-current="true"':'')+'>'+esc(x.label)+'</a></th><td>'+esc(x.status)+'</td><td>'+esc(x.geography)+'</td><td>'+esc(x.asOf)+'</td></tr>').join('')+'</tbody></table></div>';
+  return html+briefVersion(p,v)+warning;
+}
+function wireProducts(id) {
+  const search=document.getElementById('product-find');
+  if(search)search.oninput=()=>{
+    let count=0;
+    for(const el of main.querySelectorAll('[data-product-search]')){
+      el.hidden=!el.dataset.productSearch.includes(search.value.trim().toLowerCase());
+      if(!el.hidden)count++;
+    }
+    document.getElementById('catalog-empty').hidden=count>0;
+  };
+  const map=main.querySelector('[data-brief-map]');
+  if(map){
+    const product=data.productCatalog.products.find(p=>p.id===id);
+    const layers=mapLayers(product.versions.find(v=>v.id===map.dataset.briefMap).mapPoints);
+    const select=map.querySelector('[data-brief-layer]'), body=map.querySelector('[data-brief-sites]');
+    const draw=(index=0)=>{body.innerHTML=mapLayer(layers[Number(select.value)].sites,index)};
+    select.onchange=()=>draw();body.onchange=e=>{if(e.target.matches('[data-map-site]')){draw(Number(e.target.value));body.querySelector('select')?.focus();}};
+    body.onclick=e=>{const el=e.target.closest('[data-point]');if(el)draw(Number(el.dataset.point));};draw();
+  }
+  const btn=main.querySelector('[data-brief-pdf]');
+  if(btn)btn.onclick=()=>{
+    const p=data.productCatalog.products.find(p=>p.id===id);
+    const v=p.versions.find(v=>v.id===btn.dataset.briefPdf);
+    const raw=Uint8Array.from(atob(v.pdf),c=>c.charCodeAt(0));
+    const file=URL.createObjectURL(new Blob([raw],{type:'application/pdf'}));
+    const a=document.createElement('a');a.href=file;a.download=(p.id+'-'+v.id).replace(/[^a-zA-Z0-9_-]/g,'-')+'.pdf';a.click();
+    setTimeout(()=>URL.revokeObjectURL(file),60000);
+  };
+}

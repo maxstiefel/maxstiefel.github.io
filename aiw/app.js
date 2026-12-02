@@ -3,9 +3,12 @@ const $ = (s, root = document) => root.querySelector(s);
 const main = $("#main");
 const titles = {
   overview: "Overview",
+  products: "Product library",
+  methods: "Methods document",
   inbox: "Decision inbox",
   usage: "LLM usage",
   reviews: "AIW reviews",
+  reviewers: "External review",
   climatecheck: "ClimateCheck",
   academic: "Academic",
 };
@@ -389,7 +392,7 @@ function groupView(g, tab) {
   let h = heading("Portfolio", titles[g], descriptions[g]);
   if (!data) return h + lockline();
   h += tabs(opts, tab, [g, "all"]);
-  if (tab === "projects") return h + grid(ps);
+  if (tab === "projects") return h + (isCC ? '<p><a href="#products">Compare served products and development versions</a> · <a href="#methods">Read the methods document</a></p>' : "") + grid(ps);
   return (
     h +
     ps
@@ -401,18 +404,20 @@ function groupView(g, tab) {
           esc(p.name) +
           "</a></h2>" +
           (tab === "articles"
-            ? p.papers.map(paper).join("")
+            ? p.papers.map(a=>paper(a,p)).join("")
             : evidence(p, tab)) +
           "</section>",
       )
       .join("")
   );
 }
-function paper(a) {
+function paper(a,p) {
+  const doc=data?.reviewDocuments?.find(d=>d.id==="article/"+p.id+"/"+a.id);
   return (
     '<article class="paper flow"><h3>' +
     esc(a.title) +
     "</h3>" +
+    (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button></div>':"") +
     pill(a.abstractKind || "Abstract", "plum") +
     '<p class="plain">' +
     esc(a.abstract || "Abstract unavailable.") +
@@ -557,6 +562,7 @@ function projectView(p, tab, ref) {
     opts = [
       ["progress", "Progress"],
       ["review", "AIW review"],
+      ["reviewers", cc ? "Reviewer workspace" : "Working manuscripts"],
       ...(cc
         ? [
             ["guide", "Model guide"],
@@ -588,7 +594,11 @@ function projectView(p, tab, ref) {
     "</select>" +
     heading(titles[p.group], p.name, date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
-  if (tab === "guide") return h + modelGuide(p);
+  if (tab === "reviewers") return h + ReviewerOwner.panel(data.reviewDocuments||[],p.group,p.id);
+  if (tab === "guide") {
+    const products=(data.productCatalog?.products||[]).filter(x=>x.developmentIds?.includes(p.id));
+    return h+products.map(x=>'<p><a href="'+href('products',x.id)+'">Compare '+esc(x.name)+' versions and download executive briefs</a></p>').join('')+modelGuide(p);
+  }
   if (tab === "review") return h + reviewCard(data.reviews?.[p.group]?.[p.id]);
   if (tab === "questions")
     return (
@@ -605,7 +615,7 @@ function projectView(p, tab, ref) {
   if (tab === "articles")
     return (
       h +
-      p.papers.map((a) => '<div class="panel">' + paper(a) + "</div>").join("")
+      p.papers.map((a) => '<div class="panel">' + paper(a,p) + "</div>").join("")
     );
   if (tab === "validation" || tab === "timing")
     return (
@@ -761,6 +771,7 @@ function inbox() {
   if (!data) return h + lockline();
   h +=
     deliveries() +
+    '<p><a href="#reviewers">Review manuscripts, models and returned suggestions</a></p>'+
     '<div class="filters"><label>Portfolio<select id="fg"><option value="">Both portfolios</option>' +
     ["climatecheck", "academic"]
       .map(
@@ -822,7 +833,8 @@ function route() {
   if (!Object.hasOwn(titles, g)) g = "overview";
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
-    g === "usage"
+    g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{}):lockline())
+    : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"
       ? usagePage()
       : g === "reviews"
         ? reviewsPage()
@@ -873,6 +885,10 @@ function route() {
     };
     inboxRows();
   }
+  if(g==="products")wireProducts(id);
+  ReviewerOwner.bind({docs:data?.reviewDocuments||[],key:secret,crypt,decrypt});
+  if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
+  if(g==="methods" && data)wireMethods();
   wireResearchViews();
   contours();
   if (ref) {
@@ -941,13 +957,72 @@ async function unlock(s) {
   $("#unlock-form").reset();
   route();
 }
+async function decryptSnapshot(key, box) {
+  if (box?.v === 1) return decrypt(key, box, "snapshot");
+  if (box?.v !== 2 || Object.keys(box).sort().join(",") !== "chunks,manifest,v" ||
+      !box.chunks || typeof box.chunks !== "object" || Array.isArray(box.chunks)) {
+    throw Error("Unrecognized snapshot envelope.");
+  }
+  function decodeUrl(s) {
+    if (typeof s !== "string" || !/^[A-Za-z0-9_-]+$/.test(s)) throw Error("Invalid ciphertext encoding.");
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s, { alphabet: "base64url" });
+    const binary = atob(s.replaceAll("-", "+").replaceAll("_", "/"));
+    const bytes = new Uint8Array(binary.length);
+    for (let i=0; i<binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  async function openPart(part, aad) {
+    if (!part || typeof part !== "object" || Object.keys(part).sort().join(",") !== "data,iv") {
+      throw Error("Invalid encrypted snapshot component.");
+    }
+    const iv = decodeUrl(part.iv), ciphertext = decodeUrl(part.data);
+    if (iv.length !== 12 || ciphertext.length < 16) throw Error("Invalid snapshot component length.");
+    return crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, key, ciphertext);
+  }
+  function standardBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes.toBase64) return bytes.toBase64();
+    const pieces = [];
+    // Full groups are multiples of three. Only the last piece can have padding.
+    for (let i=0; i<bytes.length; i+=24576) {
+      pieces.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))));
+    }
+    return pieces.join("");
+  }
+  const plaintext = await openPart(box.manifest, "aiw:snapshot:v2:manifest");
+  const inflated = new Blob([plaintext]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const snapshot = await new Response(inflated).json();
+  const opened = new Map();
+  async function restore(record, field) {
+    const ref = record[field];
+    if (!ref || typeof ref !== "object" || !Object.hasOwn(ref, "$aiwChunk")) return;
+    const id = ref.$aiwChunk;
+    if (Object.keys(ref).length !== 1 || typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) ||
+        !Object.hasOwn(box.chunks, id)) throw Error("A required snapshot chunk is unavailable.");
+    if (!opened.has(id)) {
+      // Both the reference and the ciphertext's AAD authenticate this opaque ID.
+      const raw = await openPart(box.chunks[id], "aiw:snapshot:v2:chunk:" + id);
+      opened.set(id, standardBase64(raw));
+    }
+    record[field] = opened.get(id);
+  }
+  for (const product of snapshot.productCatalog?.products || []) {
+    for (const version of product.versions || []) await restore(version, "pdf");
+  }
+  for (const doc of snapshot.reviewDocuments || []) {
+    await restore(doc, "content");
+    await restore(doc, "sources");
+  }
+  if (opened.size !== Object.keys(box.chunks).length) throw Error("Unexpected snapshot content.");
+  return snapshot;
+}
 async function readSnapshot(key) {
   const res = await fetch("./snapshot.json", { cache: "no-store" });
   if (!res.ok) throw Error("The encrypted snapshot is unavailable.");
   const box = await res.json();
   let snapshot;
   try {
-    snapshot = await decrypt(key, box, "snapshot");
+    snapshot = await decryptSnapshot(key, box);
   } catch {
     throw Error("This key could not unlock the current snapshot.");
   }
