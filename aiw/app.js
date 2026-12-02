@@ -1,0 +1,986 @@
+"use strict";
+const $ = (s, root = document) => root.querySelector(s);
+const main = $("#main");
+const titles = {
+  overview: "Overview",
+  inbox: "Decision inbox",
+  climatecheck: "ClimateCheck",
+  academic: "Academic",
+};
+const descriptions = {
+  climatecheck:
+    "Model development, validation evidence and global processing time.",
+  academic: "Article development, research findings and manuscript abstracts.",
+};
+const shapes = {
+  overview:
+    '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  inbox: '<path d="M3 14l3-9h12l3 9v5H3z"/><path d="M3 14h5l2 3h4l2-3h5"/>',
+  climatecheck:
+    '<path d="M2 17l6-11 5 8 3-5 6 10H2z"/><path d="M6 10l2 1 2-1"/>',
+  academic:
+    '<path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1zM12 6v14"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3m-4 5v2"/>',
+  key: '<circle cx="8" cy="9" r="4"/><path d="m11 12 9 9m-5-5 3-3m-1 5 3-3"/>',
+  check: '<path d="m3 12 6 6L21 6"/>',
+};
+const icon = (k) =>
+  '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">' +
+  (shapes[k] || "") +
+  "</svg>";
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const enc = new TextEncoder(),
+  dec = new TextDecoder();
+const b64 = (bytes) => {
+  let s = "";
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+};
+const un64 = (s) =>
+  Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) =>
+    c.charCodeAt(0),
+  );
+const href = (...parts) =>
+  "#" + parts.filter(Boolean).map(encodeURIComponent).join("/");
+let data = null,
+  secret = null,
+  filterGroup = "",
+  filterProject = "",
+  filterText = "",
+  pending = new Map();
+const records = () => data?.projects || [];
+const rows = (g) => records().filter((p) => p.group === g);
+const questions = (p) => p.questions || [];
+const allQuestions = () =>
+  records().flatMap((p) => questions(p).map((q) => ({ p, q })));
+const date = (s) => {
+  if (!s) return "Date unavailable";
+  const d = new Date(s.length === 10 ? s + "T12:00:00Z" : s);
+  return isNaN(d)
+    ? s
+    : d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "America/Denver",
+      });
+};
+const time = (s) =>
+  s
+    ? new Date(s).toLocaleString("en-US", {
+        timeZone: "America/Denver",
+        dateStyle: "medium",
+        timeStyle: "short",
+      }) + " MT"
+    : "";
+const pill = (s, c = "") =>
+  '<span class="pill ' + c + '">' + esc(s) + "</span>";
+const provenance = (s) =>
+  s ? '<p class="source">Source · ' + esc(s) + "</p>" : "";
+const list = (items) =>
+  "<ul>" +
+  (items || []).map((s) => "<li>" + esc(s) + "</li>").join("") +
+  "</ul>";
+const section = (s, extra = "") =>
+  '<div class="section-head"><h2>' + esc(s) + "</h2>" + extra + "</div>";
+function announce(msg) {
+  $("#notice").textContent = msg;
+  clearTimeout(announce.t);
+  announce.t = setTimeout(() => ($("#notice").textContent = ""), 6000);
+}
+function hero(label, title, sub) {
+  return (
+    '<section class="hero"><canvas aria-hidden="true"></canvas><div class="eyebrow">' +
+    esc(label) +
+    "</div><h1>" +
+    esc(title) +
+    "</h1><p>" +
+    esc(sub) +
+    "</p></section>"
+  );
+}
+function contours() {
+  const canvas = $(".hero canvas");
+  if (!canvas) return;
+  const w = (canvas.width = 840),
+    h = (canvas.height = 360),
+    ctx = canvas.getContext("2d");
+  // Closed contours on a smooth illustrative surface.
+  const z = (x, y) =>
+    Math.sin(x / 125 + y / 230) +
+    0.65 * Math.cos(y / 62 - x / 190) +
+    0.33 * Math.sin(x / 76 - y / 112) +
+    0.13 * Math.cos((x + y) / 35);
+  const d = 9,
+    cols = Math.ceil(w / d) + 1,
+    rs = Math.ceil(h / d) + 1,
+    field = Array.from({ length: rs }, (_, r) =>
+      Array.from({ length: cols }, (_, c) => z(c * d, r * d)),
+    );
+  for (let k = -2; k <= 2.1; k += 0.105) {
+    ctx.beginPath();
+    for (let r = 0; r < rs - 1; r++)
+      for (let c = 0; c < cols - 1; c++) {
+        const v = [
+            field[r][c],
+            field[r][c + 1],
+            field[r + 1][c + 1],
+            field[r + 1][c],
+          ],
+          xy = [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ],
+          points = [];
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          if (v[i] < k === v[j] < k) continue;
+          const a = (k - v[i]) / (v[j] - v[i]);
+          points.push([
+            (c + xy[i][0] + a * (xy[j][0] - xy[i][0])) * d,
+            (r + xy[i][1] + a * (xy[j][1] - xy[i][1])) * d,
+          ]);
+        }
+        for (let i = 1; i < points.length; i += 2) {
+          ctx.moveTo(...points[i - 1]);
+          ctx.lineTo(...points[i]);
+        }
+      }
+    ctx.strokeStyle =
+      "rgba(139,217,165," + (0.27 + (0.2 * (1 + Math.cos(k * 2))) / 2) + ")";
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+  }
+}
+function portfolioCard(g) {
+  let ps = rows(g),
+    n = ps.length,
+    q = ps.reduce((v, p) => v + questions(p).length, 0);
+  return (
+    '<a class="card portfolio-card" href="' +
+    href(g) +
+    '"><div class="card-top"><span class="tile-icon ' +
+    (g === "academic" ? "violet" : "teal") +
+    '">' +
+    icon(g) +
+    "</span>" +
+    pill(
+      data
+        ? g === "academic"
+          ? ps.reduce((v, p) => v + p.papers.length, 0) + " articles"
+          : n + " models"
+        : "Private portfolio",
+      "neutral",
+    ) +
+    "</div><h2>" +
+    titles[g] +
+    "</h2><p>" +
+    descriptions[g] +
+    '</p><div class="card-foot"><b>Open portfolio</b><span>' +
+    (data ? q + " open questions" : "Key required") +
+    "</span></div></a>"
+  );
+}
+function lockline() {
+  return (
+    '<div class="lockline"><span class="tile-icon teal">' +
+    icon("key") +
+    '</span><div><h3>Open your private workspace</h3><p>Unlock project reports and pending decisions with your dashboard key.</p></div><button class="primary" data-unlock>Unlock workspace</button></div>'
+  );
+}
+function metrics() {
+  const ps = records(),
+    items = [
+      [rows("climatecheck").length, "ClimateCheck models"],
+      [rows("academic").length, "Academic projects"],
+      [ps.reduce((n, p) => n + p.papers.length, 0), "Articles tracked"],
+      [allQuestions().length, "Open questions"],
+    ];
+  return (
+    '<div class="metrics">' +
+    items
+      .map(
+        ([n, s]) =>
+          '<div class="metric"><strong>' +
+          n +
+          "</strong><span>" +
+          s +
+          "</span></div>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function overview() {
+  let h = hero(
+    "Portfolio dashboard",
+    "Research overview",
+    "Track model development, follow the papers and respond to decisions across both AIWs.",
+  );
+  h += data ? metrics() : lockline();
+  h +=
+    section("Portfolios") +
+    '<div class="two">' +
+    portfolioCard("climatecheck") +
+    portfolioCard("academic") +
+    "</div>";
+  if (data) {
+    const sample = records()
+      .filter((p) => questions(p).length)
+      .slice(0, 4);
+    h +=
+      section(
+        "Awaiting your input",
+        '<a href="#inbox">View decision inbox</a>',
+      ) +
+      '<div class="panel">' +
+      (sample
+        .map((p) => {
+          let q = questions(p)[0];
+          return (
+            '<a class="inbox-row" href="' +
+            href(p.group, p.id, "questions", q.id) +
+            '"><span><strong>' +
+            esc(p.name) +
+            "</strong><small>" +
+            titles[p.group] +
+            '</small></span><span class="short">' +
+            esc(q.text) +
+            "</span></a>"
+          );
+        })
+        .join("") || "No open questions in this snapshot.") +
+      "</div>";
+  }
+  return h;
+}
+function heading(label, title, desc) {
+  return (
+    '<div class="heading"><div class="eyebrow">' +
+    esc(label) +
+    "</div><h1>" +
+    esc(title) +
+    "</h1>" +
+    (desc ? "<p>" + esc(desc) + "</p>" : "") +
+    "</div>"
+  );
+}
+function tabs(opts, selected, path) {
+  return (
+    '<nav class="tabs" aria-label="Report views">' +
+    opts
+      .map(
+        ([k, s]) =>
+          '<a class="' +
+          (k === selected ? "active" : "") +
+          '" ' +
+          (k === selected ? 'aria-current="page"' : "") +
+          ' href="' +
+          href(...path, k) +
+          '">' +
+          esc(s) +
+          "</a>",
+      )
+      .join("") +
+    "</nav>"
+  );
+}
+function grid(ps) {
+  return (
+    '<div class="project-grid">' +
+    ps
+      .map(
+        (p) =>
+          '<article class="card"><div>' +
+          pill(p.status, p.group === "academic" ? "plum" : "") +
+          '</div><h3><a href="' +
+          href(p.group, p.id) +
+          '">' +
+          esc(p.name) +
+          '</a></h3><p class="preview-text">' +
+          esc(p.summary) +
+          '</p><div class="meta">' +
+          esc(date(p.updatedAt)) +
+          " · " +
+          questions(p).length +
+          ' open questions</div><div><a href="' +
+          href(p.group, p.id) +
+          '">View project</a></div></article>',
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function groupView(g, tab) {
+  const isCC = g === "climatecheck",
+    ps = rows(g);
+  let opts = isCC
+    ? [
+        ["projects", "Models"],
+        ["validation", "Validation"],
+        ["timing", "Processing time"],
+      ]
+    : [
+        ["projects", "Projects"],
+        ["articles", "Articles"],
+      ];
+  if (!opts.some(([k]) => k === tab)) tab = "projects";
+  let h = heading("Portfolio", titles[g], descriptions[g]);
+  if (!data) return h + lockline();
+  h += tabs(opts, tab, [g, "all"]);
+  if (tab === "projects") return h + grid(ps);
+  return (
+    h +
+    ps
+      .map(
+        (p) =>
+          '<section class="panel flow"><h2><a href="' +
+          href(g, p.id, tab) +
+          '">' +
+          esc(p.name) +
+          "</a></h2>" +
+          (tab === "articles"
+            ? p.papers.map(paper).join("")
+            : evidence(p, tab)) +
+          "</section>",
+      )
+      .join("")
+  );
+}
+function paper(a) {
+  return (
+    '<article class="paper flow"><h3>' +
+    esc(a.title) +
+    "</h3>" +
+    pill(a.abstractKind || "Abstract", "plum") +
+    '<p class="plain">' +
+    esc(a.abstract || "Abstract unavailable.") +
+    "</p><h4>Main findings</h4>" +
+    ((a.findings || []).length
+      ? list(a.findings)
+      : "<p>Findings await a verified research record.</p>") +
+    ((a.limitations || []).length
+      ? "<h4>Limits of the evidence</h4>" + list(a.limitations)
+      : "") +
+    provenance(a.source) +
+    (a.abstractEvidence && a.abstractEvidence !== a.source
+      ? provenance(a.abstractEvidence)
+      : "") +
+    "</article>"
+  );
+}
+function timingTable(rs) {
+  return (
+    '<div class="tablewrap"><table class="evidence-table"><thead><tr><th>Workflow step</th><th>Processing time</th><th>Coverage and source</th></tr></thead><tbody>' +
+    rs
+      .map(
+        (r) =>
+          "<tr><td>" +
+          esc(r.step) +
+          "</td><td>" +
+          esc(r.duration) +
+          "<small>" +
+          esc(r.kind) +
+          "</small></td><td>" +
+          esc(r.scope) +
+          "<small>" +
+          esc(r.source) +
+          "</small></td></tr>",
+      )
+      .join("") +
+    "</tbody></table></div>"
+  );
+}
+function evidence(p, t) {
+  let content = "";
+  if (t === "validation") {
+    content =
+      (p.validation || [])
+        .map(
+          (r) =>
+            '<article class="flow panel"><h3>' +
+            esc(r.metric) +
+            "</h3><div><strong>" +
+            esc(r.value) +
+            "</strong>" +
+            (r.baseline ? " · " + esc(r.baseline) : "") +
+            "</div><p>" +
+            esc(r.interpretation) +
+            '</p><p class="meta">' +
+            esc(r.scope) +
+            "</p>" +
+            provenance(r.source) +
+            "</article>",
+        )
+        .join("") ||
+      '<p class="empty">No verified validation reading in this snapshot.</p>';
+  } else {
+    content = (p.timing || []).length
+      ? timingTable(p.timing)
+      : '<p class="empty">Global workflow timing is unavailable.</p>';
+    if (p.controllerTiming?.length)
+      content +=
+        '<details><summary>AIW processing and wait time</summary><p class="muted">Time spent running the development controller in its reporting window.</p>' +
+        timingTable(p.controllerTiming) +
+        "</details>";
+  }
+  return (
+    content +
+    (p.evidenceWarnings || [])
+      .map((s) => '<p class="warnings">' + esc(s) + "</p>")
+      .join("")
+  );
+}
+function projectView(p, tab, ref) {
+  const cc = p.group === "climatecheck",
+    opts = [
+      ["progress", "Progress"],
+      ...(cc
+        ? [
+            ["validation", "Validation"],
+            ["timing", "Processing time"],
+          ]
+        : [["articles", "Articles"]]),
+      ["questions", "Questions (" + questions(p).length + ")"],
+    ];
+  if (!opts.some(([k]) => k === tab)) tab = "progress";
+  let h =
+    '<a class="back" href="' +
+    href(p.group) +
+    '">' +
+    titles[p.group] +
+    ' portfolio</a><select class="model-jump" id="jump" aria-label="Switch project">' +
+    rows(p.group)
+      .map(
+        (x) =>
+          '<option value="' +
+          esc(x.id) +
+          '" ' +
+          (x.id === p.id ? "selected" : "") +
+          ">" +
+          esc(x.name) +
+          "</option>",
+      )
+      .join("") +
+    "</select>" +
+    heading(titles[p.group], p.name, date(p.updatedAt) + " · " + p.status) +
+    tabs(opts, tab, [p.group, p.id]);
+  if (tab === "questions")
+    return (
+      h +
+      (p.questionWarning
+        ? '<p class="warnings">' + esc(p.questionWarning) + "</p>"
+        : "") +
+      (questions(p).length
+        ? questions(p)
+            .map((q) => question(p, q))
+            .join("")
+        : '<p class="empty">No open questions in this project snapshot.</p>')
+    );
+  if (tab === "articles")
+    return (
+      h +
+      p.papers.map((a) => '<div class="panel">' + paper(a) + "</div>").join("")
+    );
+  if (tab === "validation" || tab === "timing")
+    return (
+      h +
+      '<div class="panel flow"><h2>' +
+      (tab === "timing"
+        ? "Global processing and step benchmarks"
+        : "Validation results") +
+      "</h2>" +
+      evidence(p, tab) +
+      "</div>"
+    );
+  h +=
+    '<div class="two"><section class="panel flow"><div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">' +
+    esc(p.summary) +
+    "</p>" +
+    provenance(p.source) +
+    '</section><section class="panel flow"><div class="eyebrow">Direction</div><h2>Next work</h2><p class="plain">' +
+    esc(p.next || "Next step pending.") +
+    "</p>" +
+    (p.gate ? pill("Next gate · " + p.gate) : "") +
+    "</section></div>";
+  if (p.scienceReview?.text)
+    h +=
+      section("Scientific review") +
+      '<div class="panel flow"><div class="meta">' +
+      esc(date(p.scienceReview.date)) +
+      '</div><p class="plain">' +
+      esc(p.scienceReview.text) +
+      "</p>" +
+      provenance(p.scienceReview.source) +
+      "</div>";
+  if (p.iterationSummary && p.iterationSummary !== p.summary)
+    h +=
+      section("Latest model iteration") +
+      '<div class="panel flow"><div class="meta">' +
+      esc(date(p.iterationAt)) +
+      '</div><p class="plain">' +
+      esc(p.iterationSummary) +
+      "</p>" +
+      provenance(p.iterationSource) +
+      "</div>";
+  if (!cc && p.papers.length)
+    h +=
+      section("Articles") +
+      '<div class="panel flow">' +
+      p.papers
+        .map(
+          (a) =>
+            '<h3><a href="' +
+            href(p.group, p.id, "articles") +
+            '">' +
+            esc(a.title) +
+            "</a></h3>",
+        )
+        .join("") +
+      "</div>";
+  return h;
+}
+function qkey(p, q) {
+  return [p.group, p.id, q.id, q.revision].join("/");
+}
+function question(p, q) {
+  const k = qkey(p, q),
+    item = pending.get(k),
+    ticket = item?.packet?.ticket,
+    receipt = data.delivery?.[ticket],
+    delivery = receipt?.status || item?.status,
+    desc = {
+      prepared: "Encrypted reply prepared. Finish submission on GitHub.",
+      queued: "Queued for the Mac Studio.",
+      written: "Recorded in the project ledger.",
+      archived: "Archived by the controller.",
+      already_written: "Already recorded in the project ledger.",
+      conflict:
+        "The question changed. Reopen the current question before replying.",
+    };
+  return (
+    '<article class="panel question flow" data-group="' +
+    esc(p.group) +
+    '" data-project="' +
+    esc(p.id) +
+    '" data-ref="' +
+    esc(q.id) +
+    '"><div class="question-head"><a href="' +
+    href(p.group, p.id, "questions", q.id) +
+    '">' +
+    esc(p.name) +
+    '</a><span class="ref">' +
+    esc(q.id) +
+    '</span></div><h3 class="plain">' +
+    esc(q.text) +
+    "</h3><details " +
+    (item || location.hash.endsWith("/" + encodeURIComponent(q.id))
+      ? "open"
+      : "") +
+    '><summary>Answer question</summary><form class="answer-form flow"><label>Your answer<textarea required maxlength="10000" placeholder="Write your decision and any conditions.">' +
+    esc(item?.packet?.answer || "") +
+    '</textarea></label><div class="actions"><button class="primary" type="submit">Send answer</button><span class="meta">Uses the project’s current question reference.</span></div><div class="reply-status state" role="status">' +
+    esc(desc[delivery] || "") +
+    '</div><div class="relay-actions"></div></form></details></article>'
+  );
+}
+function deliveries() {
+  const items = Object.values(data.delivery || {}).sort((a, b) =>
+    String(b.updatedAt).localeCompare(String(a.updatedAt)),
+  );
+  if (!items.length) return "";
+  const labels = {
+    written: "Recorded in ledger",
+    already_written: "Already in ledger",
+    archived: "Archived by AIW",
+    conflict: "Needs review",
+    queued: "Queued for Studio",
+  };
+  return (
+    '<details class="panel"><summary>Response receipts (' +
+    items.length +
+    ')</summary><ul class="receipt-list">' +
+    items
+      .map(
+        (r) =>
+          "<li><strong>" +
+          esc(
+            records().find((p) => p.id === r.project && p.group === r.group)
+              ?.name || r.project,
+          ) +
+          "</strong> · " +
+          esc(r.id) +
+          " · " +
+          esc(labels[r.status] || r.status) +
+          '<small class="source"> · ' +
+          esc(time(r.updatedAt)) +
+          "</small></li>",
+      )
+      .join("") +
+    "</ul></details>"
+  );
+}
+function inbox() {
+  let h = heading(
+    "Workspace",
+    "Decision inbox",
+    "Review open questions and return decisions to the owning projects.",
+  );
+  if (!data) return h + lockline();
+  h +=
+    deliveries() +
+    '<div class="filters"><label>Portfolio<select id="fg"><option value="">Both portfolios</option>' +
+    ["climatecheck", "academic"]
+      .map(
+        (g) =>
+          '<option value="' +
+          g +
+          '" ' +
+          (filterGroup === g ? "selected" : "") +
+          ">" +
+          titles[g] +
+          "</option>",
+      )
+      .join("") +
+    '</select></label><label>Project<select id="fp"><option value="">All projects</option>' +
+    records()
+      .filter((p) => !filterGroup || p.group === filterGroup)
+      .map(
+        (p) =>
+          '<option value="' +
+          esc(p.group + "/" + p.id) +
+          '" ' +
+          (filterProject === p.group + "/" + p.id ? "selected" : "") +
+          ">" +
+          esc(p.name) +
+          "</option>",
+      )
+      .join("") +
+    '</select></label><label>Search questions<input id="fq" type="search" value="' +
+    esc(filterText) +
+    '" placeholder="Find a question or reference"></label></div><div id="answers"></div>';
+  return h;
+}
+function inboxRows() {
+  const el = $("#answers");
+  if (!el) return;
+  const qq = allQuestions().filter(
+    ({ p, q }) =>
+      (!filterGroup || p.group === filterGroup) &&
+      (!filterProject || p.group + "/" + p.id === filterProject) &&
+      (q.text + " " + q.id + " " + p.name)
+        .toLowerCase()
+        .includes(filterText.toLowerCase()),
+  );
+  el.innerHTML =
+    '<p class="meta" style="margin:12px 0">' +
+    qq.length +
+    " matching questions</p>" +
+    qq.map(({ p, q }) => question(p, q)).join("") +
+    (!qq.length ? '<p class="empty">No matching questions.</p>' : "");
+}
+function route() {
+  let parts;
+  try {
+    parts = location.hash.slice(1).split("/").map(decodeURIComponent);
+  } catch {
+    parts = [];
+  }
+  let [g, id, tab, ref] = parts;
+  if (!Object.hasOwn(titles, g)) g = "overview";
+  const p = records().find((x) => x.group === g && x.id === id);
+  main.innerHTML =
+    g === "overview"
+      ? overview()
+      : g === "inbox"
+        ? inbox()
+        : p
+          ? projectView(p, tab, ref)
+          : groupView(g, tab);
+  $("#crumb").textContent = p ? p.name : titles[g];
+  document.title = (p ? p.name : titles[g]) + " · AIW Observatory";
+  document.querySelectorAll("[data-nav]").forEach((a) => {
+    const on = a.dataset.nav === g;
+    a.classList.toggle("active", on);
+    if (on) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  $("#access").innerHTML =
+    icon(secret ? "check" : "lock") +
+    (secret ? "Unlocked" : "Private workspace");
+  $("#lock").hidden = !secret;
+  $("#asof").textContent = data
+    ? "Snapshot · " + time(data.generatedAt)
+    : "Private research workspace";
+  $("#inbox-count").textContent = data ? allQuestions().length : "";
+  if (data?.warnings?.length)
+    main.insertAdjacentHTML(
+      "afterbegin",
+      '<p class="warnings">' + data.warnings.map(esc).join(" ") + "</p>",
+    );
+  if ($("#jump"))
+    $("#jump").onchange = (e) => (location.hash = href(g, e.target.value, tab));
+  if ($("#fg")) {
+    $("#fg").onchange = (e) => {
+      filterGroup = e.target.value;
+      filterProject = "";
+      route();
+    };
+    $("#fp").onchange = (e) => {
+      filterProject = e.target.value;
+      inboxRows();
+    };
+    $("#fq").oninput = (e) => {
+      filterText = e.target.value;
+      inboxRows();
+    };
+    inboxRows();
+  }
+  contours();
+  if (ref) {
+    Array.from(main.querySelectorAll("[data-ref]"))
+      .find((e) => e.dataset.ref === ref)
+      ?.scrollIntoView({ block: "center" });
+  }
+}
+async function crypt(key, payload, purpose) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)),
+    cipher = await crypto.subtle.encrypt(
+      {
+        name: "AES-GCM",
+        iv,
+        additionalData: enc.encode("aiw:" + purpose + ":v1"),
+      },
+      key,
+      enc.encode(JSON.stringify(payload)),
+    );
+  return { v: 1, iv: b64(iv), data: b64(cipher) };
+}
+async function decrypt(key, box, purpose) {
+  if (box.v !== 1) throw Error("Unsupported snapshot version");
+  const raw = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: un64(box.iv),
+      additionalData: enc.encode("aiw:" + purpose + ":v1"),
+    },
+    key,
+    un64(box.data),
+  );
+  return JSON.parse(dec.decode(raw));
+}
+const draftKey = "aiw-observatory-v1-drafts";
+async function persist() {
+  if (!secret) return;
+  const saved = await crypt(secret, [...pending], "drafts");
+  try {
+    localStorage.setItem(draftKey, JSON.stringify(saved));
+  } catch {
+    announce("This browser could not save the encrypted reply draft.");
+  }
+}
+async function unlock(s) {
+  s = s.trim();
+  if (!/^[A-Za-z0-9_-]{43}$/.test(s))
+    throw Error("Choose the 32-byte dashboard access key.");
+  const key = await crypto.subtle.importKey("raw", un64(s), "AES-GCM", false, [
+    "encrypt",
+    "decrypt",
+  ]);
+  const res = await fetch("./snapshot.json", { cache: "no-store" });
+  if (!res.ok) throw Error("The encrypted snapshot is unavailable.");
+  const box = await res.json();
+  let snapshot;
+  try {
+    snapshot = await decrypt(key, box, "snapshot");
+  } catch {
+    throw Error("This key could not unlock the current snapshot.");
+  }
+  if (snapshot.version !== 1 || !Array.isArray(snapshot.projects))
+    throw Error("Unsupported dashboard snapshot.");
+  secret = key;
+  data = snapshot;
+  pending = new Map();
+  try {
+    const stored = localStorage.getItem(draftKey);
+    if (stored)
+      pending = new Map(await decrypt(key, JSON.parse(stored), "drafts"));
+  } catch {}
+  $("#unlock").close();
+  $("#unlock-form").reset();
+  route();
+}
+function showUnlock() {
+  const d = $("#unlock");
+  $("#unlock-error").textContent = "";
+  if (!d.open) d.showModal();
+}
+main.addEventListener("click", (e) => {
+  if (e.target.closest("[data-unlock]")) showUnlock();
+});
+$(".close").onclick = () => $("#unlock").close();
+$("#unlock-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const b = e.submitter;
+  b.disabled = true;
+  try {
+    const f = $("#key-file").files[0];
+    if (f && f.size > 150)
+      throw Error("Choose your dashboard access.key file.");
+    await unlock(f ? await f.text() : $("#key-text").value);
+  } catch (err) {
+    $("#unlock-error").textContent = err.message;
+  } finally {
+    b.disabled = false;
+  }
+};
+$("#lock").onclick = () => {
+  data = null;
+  secret = null;
+  pending.clear();
+  route();
+  announce("Workspace locked.");
+};
+function relayLink(box, actions, info) {
+  const body = "AIW1." + b64(enc.encode(JSON.stringify(box))),
+    url = new URL(
+      "https://github.com/maxstiefel/maxstiefel.github.io/issues/new",
+    );
+  url.searchParams.set("title", "AIW encrypted response");
+  const link = document.createElement("a");
+  link.className = "button";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  if (body.length < 5600) {
+    url.searchParams.set("body", body);
+    link.textContent = "Submit encrypted reply on GitHub";
+    info.textContent =
+      "The local receiver is unavailable. Open GitHub, then choose Create to queue the encrypted reply.";
+  } else {
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy encrypted reply";
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(body);
+        announce("Encrypted reply copied.");
+      } catch {
+        const t = document.createElement("textarea");
+        t.readOnly = true;
+        t.value = body;
+        actions.append(t);
+        t.select();
+      }
+    };
+    actions.append(copy);
+    link.textContent = "Open GitHub submission";
+    info.textContent =
+      "Copy the encrypted reply into the issue body, then choose Create.";
+  }
+  link.href = url;
+  actions.append(link);
+}
+main.addEventListener("submit", async (e) => {
+  if (!e.target.matches(".answer-form")) return;
+  e.preventDefault();
+  const form = e.target,
+    el = form.closest(".question"),
+    p = records().find(
+      (x) => x.group === el.dataset.group && x.id === el.dataset.project,
+    ),
+    q = questions(p).find((x) => x.id === el.dataset.ref),
+    answer = $("textarea", form).value.trim(),
+    info = $(".reply-status", form),
+    actions = $(".relay-actions", form),
+    b = $("button[type=submit]", form);
+  if (!answer) return;
+  if (/^### /m.test(answer) || answer.includes("<!-- MAX_MESSAGE_")) {
+    info.textContent =
+      "Use plain paragraphs. The project ledger reserves third-level headings and message markers.";
+    return;
+  }
+  const k = qkey(p, q),
+    prev = pending.get(k),
+    packet =
+      prev?.packet.answer === answer
+        ? prev.packet
+        : {
+            ticket: crypto.randomUUID(),
+            group: p.group,
+            project: p.id,
+            id: q.id,
+            revision: q.revision,
+            answer,
+          };
+  b.disabled = true;
+  actions.replaceChildren();
+  try {
+    const box = await crypt(secret, packet, "answer");
+    pending.set(k, { packet, status: "prepared" });
+    await persist();
+    info.textContent = "Contacting the laptop receiver…";
+    let response;
+    try {
+      response = await fetch("http://127.0.0.1:48762/answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(box),
+        signal: AbortSignal.timeout(4500),
+      });
+    } catch {}
+    if (!response) {
+      relayLink(box, actions, info);
+      return;
+    }
+    const result = await response.json();
+    if (!response.ok) {
+      info.textContent =
+        result.message || "Delivery failed. Refresh before retrying.";
+      if (response.status >= 500) relayLink(box, actions, info);
+      return;
+    }
+    pending.set(k, { packet, status: result.status });
+    await persist();
+    info.textContent =
+      result.status === "queued"
+        ? "Queued for the Studio. Receipt " + packet.ticket.slice(0, 8) + "."
+        : "Recorded in the project ledger. Receipt " +
+          packet.ticket.slice(0, 8) +
+          ".";
+  } catch {
+    info.textContent =
+      "The reply could not be processed. Your answer is still in the form.";
+  } finally {
+    b.disabled = false;
+  }
+});
+window.addEventListener("hashchange", () => {
+  route();
+  if (!location.hash.split("/")[3]) window.scrollTo(0, 0);
+});
+const fragment = new URLSearchParams(location.hash.slice(1));
+const startKey = fragment.get("key");
+if (startKey)
+  history.replaceState(
+    null,
+    "",
+    location.pathname + location.search + href("overview"),
+  );
+route();
+if (startKey)
+  unlock(startKey).catch((err) => {
+    showUnlock();
+    $("#unlock-error").textContent = err.message;
+  });
