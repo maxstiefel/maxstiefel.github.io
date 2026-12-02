@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src 'none';form-action 'none';base-uri 'none'">
+<title>Document review · AIW Observatory</title>
+<style>
+:root{font:16px/1.55 system-ui,sans-serif;color:#1f353a;background:#edf3f3;color-scheme:light}*{box-sizing:border-box}body{margin:0}header{background:#123841;color:#fff;padding:14px max(18px,calc((100vw - 920px)/2));font-weight:650}main{max-width:930px;margin:auto;padding:20px 16px 5rem}section,.paper{background:white;border:1px solid #c8d7d8;border-radius:10px;padding:clamp(16px,3vw,34px);margin-bottom:1rem}h1,h2,h3{line-height:1.23}h1{font-size:clamp(1.5rem,4vw,2.25rem)}input,textarea,button,select{font:inherit}button,select,input{max-width:100%}button,.file{border:1px solid #52716e;background:#f5f9f8;padding:.44rem .8rem;border-radius:5px;cursor:pointer;color:#163f40}button.strong{background:#155e5a;color:white}button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #398877}textarea,input[type=text],input[type=password]{width:100%;padding:.5rem;border:1px solid #78918e;border-radius:4px;background:#fff;color:#162f33}textarea{min-height:6rem}label{display:block;margin:.5rem 0}.tools{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.paper{font:1.04rem/1.65 Georgia,serif}.passage{padding:.6em .2em;border-bottom:1px solid #e1e9e7;overflow-wrap:anywhere}.passage>p,.passage>pre,ins,del{white-space:pre-wrap}.passage pre{overflow:auto;font-size:.84rem}.passage button,.editbox,.tools{font: .9rem/1.4 system-ui,sans-serif}.editbox{padding:1rem;border-left:3px solid #4c8280;background:#f4f8f7;margin:1rem 0}.comparison{border-collapse:collapse;width:auto;max-width:100%;font: .94rem/1.4 system-ui,sans-serif}.comparison td,.comparison th{text-align:left;padding:.45rem .8rem;border-bottom:1px solid #dae5e0}.comparison th{background:#edf4f1}.comparison td+td{text-align:right;font-variant-numeric:tabular-nums}ins{background:#e1f3eb;color:#144c38}del{background:#f8e5e4;color:#792d2b}.muted{color:#52696c}.tools label{margin:0}.saved{font-weight:650;color:#215f55}[hidden]{display:none!important}#message{position:sticky;bottom:0;background:#183e44;color:white;padding:.5rem 1rem;max-width:930px;margin:auto}#message:empty{display:none}
+</style></head><body><header>AIW Observatory · Private review</header><main>
+<section id="gate"><h1>Open your review copy</h1><p>Use the separate key supplied with this document.</p>
+<label>Reviewer key<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+<div class="tools"><button id="unlock" type="button" class="strong">Open document</button><label class="file">Load key file <input id="keyfile" type="file" accept=".txt,text/plain"></label></div></section>
+<div id="workspace" hidden><section><h1 id="title"></h1><p id="instructions"></p>
+<label>Your name<input id="author" type="text" maxlength="120" autocomplete="name"></label>
+<div class="tools"><label>Go to section <select id="sections"><option value="">Choose a heading</option></select></label>
+<label><input id="only" type="checkbox"> Show my suggestions only</label>
+<button class="strong" id="export" type="button">Download feedback file</button></div><p id="count" aria-live="polite"></p>
+<p class="muted">Send the downloaded .aiwreview file to the person who invited you. They decide which suggestions to incorporate.</p></section>
+<article class="paper" id="paper"></article></div></main><p id="message" role="status"></p>
+<script type="application/json" id="review-envelope">null</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), phrase=new TextEncoder(), reader=new TextDecoder();
+const envelope=JSON.parse($("review-envelope").textContent);
+let review,secret,changes=new Map(),draftId,serial=0,storageNotice="",submissionId;
+const elements=new Map();
+function say(s){$("message").textContent=s;}
+function make(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;}
+function b64(bytes){let s="";for(const b of new Uint8Array(bytes))s+=String.fromCharCode(b);return btoa(s).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");}
+function raw(s){return Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));}
+async function crypt(key,obj,purpose){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const result=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:phrase.encode("aiw:"+purpose+":v1")},key,phrase.encode(JSON.stringify(obj)));
+ return {v:1,iv:b64(iv),data:b64(result)};
+}
+async function openBox(key,box,purpose){
+ if(box.v!==1)throw Error("Unsupported version");
+ const out=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw(box.iv),additionalData:phrase.encode("aiw:"+purpose+":v1")},key,raw(box.data));
+ return JSON.parse(reader.decode(out));
+}
+function saveFile(filename,body){
+ const a=make("a"),url=URL.createObjectURL(new Blob([JSON.stringify(body)],{type:"application/json"}));a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),45000);
+}
+async function saveDraft(){
+ const generation=++serial;
+ try{
+   const data=await crypt(secret,{author:$("author").value,items:[...changes.values()],submissionId},"review-draft");
+   if(generation===serial)localStorage.setItem(draftId,JSON.stringify(data));
+ }catch{storageNotice=" This browser cannot retain drafts. Download your feedback before closing.";}
+ $("count").textContent=changes.size+" suggestion"+(changes.size===1?"":"s")+storageNotice;
+}
+function refreshPassage(block){
+ const el=elements.get(block.id);
+ el.box.hidden=!el.open;
+ const prev=changes.get(block.id);
+ el.toggle.textContent=el.open?"Close editor":prev?"View suggestion":block.editable?"Suggest edit or comment":"Add comment";
+ el.toggle.setAttribute("aria-expanded",String(el.open));
+ el.toggle.classList.toggle("saved",!!prev);
+ el.container.hidden=$("only").checked&&!prev;
+}
+function edit(block,el){
+ const before=block.text,after=el.revise?.checked && el.replacement.value!==before?el.replacement.value:null,comment=el.comment.value.trim();
+ if(after!==null||comment)changes.set(block.id,{block:block.id,before,after,comment});else changes.delete(block.id);
+ if(el.revise){el.replacementLabel.hidden=!el.revise.checked;el.preview.replaceChildren();
+   if(after!==null){const old=make("p"),next=make("p");old.append(make("del",before));next.append(make("ins",after||"[Delete passage]"));el.preview.append(old,next);}
+ }
+ submissionId=crypto.randomUUID();refreshPassage(block);saveDraft();
+}
+function draw(block){
+ const container=make("div"),p=make(block.kind==="heading"?"h2":block.kind==="table"?"pre":"p",block.text);
+ container.className="passage";container.id="passage-"+block.id;
+ if(block.kind==="comparison"){
+   const table=make("table");table.className="comparison";table.setAttribute("aria-label","Scientific comparison");
+   block.text.split("\n").forEach((line,i)=>{const tr=make("tr");for(const val of line.split("\t")){const cell=make(i===0?"th":"td",val);if(i===0)cell.scope="col";tr.append(cell);}table.append(tr);});container.append(table);
+ }else container.append(p);
+ const toggle=make("button");toggle.type="button";
+ const box=make("div");box.className="editbox";box.hidden=true;box.id="edit-"+block.id;toggle.setAttribute("aria-controls",box.id);
+ const el={container,box,toggle,open:false};
+ const previous=changes.get(block.id);
+ if(block.editable){
+   const label=make("label"),revise=make("input");revise.type="checkbox";revise.checked=previous?.after!=null;label.append(revise,document.createTextNode(" Suggest a text replacement"));
+   const replacementLabel=make("label","Proposed passage"),replacement=make("textarea");replacement.maxLength=80000;replacement.value=previous?.after??block.text;replacementLabel.append(replacement);replacementLabel.hidden=!revise.checked;
+   const preview=make("div");Object.assign(el,{revise,replacementLabel,replacement,preview});
+   if(previous?.after!=null){const old=make("p"),next=make("p");old.append(make("del",block.text));next.append(make("ins",previous.after||"[Delete passage]"));preview.append(old,next);}
+   box.append(label,replacementLabel,preview);revise.onchange=()=>edit(block,el);replacement.oninput=()=>edit(block,el);
+ }
+ const label=make("label",review.kind==="model"?"Comment on this part of the model":"Comment"),comment=make("textarea");
+ comment.value=previous?.comment??"";comment.maxLength=12000;el.comment=comment;label.append(comment);box.append(label);comment.oninput=()=>edit(block,el);
+ toggle.onclick=()=>{el.open=!el.open;refreshPassage(block);if(el.open)comment.focus();};
+ container.append(toggle,box);$("paper").append(container);elements.set(block.id,el);refreshPassage(block);
+ if(block.kind==="heading"){const option=make("option",block.text);option.value=block.id;$("sections").append(option);}
+}
+async function unlock(){
+ if(!envelope){say("Open the reviewer HTML file supplied with your invitation.");return;}
+ if(!window.crypto?.subtle){say("Open the downloaded file in a browser with Web Crypto support.");return;}
+ try{
+   const value=$("key").value.trim();if(!/^[A-Za-z0-9_-]{43}$/.test(value))throw Error();
+   secret=await crypto.subtle.importKey("raw",raw(value),"AES-GCM",false,["encrypt","decrypt"]);review=await openBox(secret,envelope,"review-package");
+ }catch{say("This key could not open the document. Check the separate reviewer key.");return;}
+ $("key").value="";$("keyfile").value="";
+ $("gate").hidden=true;$("workspace").hidden=false;$("title").textContent=review.title;document.title=review.title+" · Private review";
+ $("instructions").textContent=review.kind==="model"?"Select a passage to comment on the model, its validation, or its limitations.":"Select a passage to propose a text change or leave a comment. Formatting-sensitive passages accept comments.";
+ draftId="aiw-scoped-draft:"+review.reviewId;submissionId=crypto.randomUUID();
+ try{
+   const saved=localStorage.getItem(draftId);
+   if(saved){const previous=await openBox(secret,JSON.parse(saved),"review-draft");$("author").value=previous.author;changes=new Map(previous.items.map(i=>[i.block,i]));submissionId=previous.submissionId||submissionId;}
+ }catch{storageNotice=" This browser could not restore a draft.";}
+ for(const block of review.blocks)draw(block);
+ $("count").textContent=changes.size+" suggestions"+storageNotice;say("");
+}
+$("only").onchange=()=>review.blocks.forEach(refreshPassage);
+$("sections").onchange=e=>{const b=document.getElementById("passage-"+e.target.value);if(b){$("only").checked=false;review.blocks.forEach(refreshPassage);b.scrollIntoView();}};
+$("unlock").onclick=unlock;$("key").onkeydown=e=>{if(e.key==="Enter")unlock();};
+$("keyfile").onchange=async e=>{const f=e.target.files[0];if(!f||f.size>512){say("Select the small text file containing your reviewer key.");return;}$("key").value=await f.text();await unlock();};
+$("author").oninput=()=>{submissionId=crypto.randomUUID();saveDraft();};
+$("export").onclick=async()=>{
+ try{
+   const reviewer=$("author").value.trim();if(!reviewer){say("Enter your name before downloading the feedback.");$("author").focus();return;}
+   if(!changes.size){say("Add a comment or proposed edit before downloading.");return;}
+   const body=await crypt(secret,{reviewId:review.reviewId,document:review.document,revision:review.revision,submissionId,reviewer,items:[...changes.values()]},"review-feedback");
+   saveFile("review-"+submissionId.slice(0,8)+".aiwreview",{grant:review.grant,body});say("Downloaded your encrypted feedback. Return that file to your contact.");
+ }catch{say("The feedback file could not be prepared. Your suggestions remain in this window.");}
+};
+if(!envelope)say("Open the reviewer HTML file supplied with your invitation.");
+</script></body></html>
