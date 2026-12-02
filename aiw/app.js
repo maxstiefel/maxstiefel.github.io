@@ -721,6 +721,7 @@ function route() {
     icon(secret ? "check" : "lock") +
     (secret ? "Unlocked" : "Private workspace");
   $("#lock").hidden = !secret;
+  $("#refresh").hidden = !secret;
   $("#asof").textContent = data
     ? "Snapshot · " + time(data.generatedAt)
     : "Private research workspace";
@@ -782,9 +783,12 @@ async function decrypt(key, box, purpose) {
   return JSON.parse(dec.decode(raw));
 }
 const draftKey = "aiw-observatory-v1-drafts";
+let draftVersion = 0;
 async function persist() {
   if (!secret) return;
+  const version = ++draftVersion;
   const saved = await crypt(secret, [...pending], "drafts");
+  if (version !== draftVersion) return;
   try {
     localStorage.setItem(draftKey, JSON.stringify(saved));
   } catch {
@@ -799,17 +803,7 @@ async function unlock(s) {
     "encrypt",
     "decrypt",
   ]);
-  const res = await fetch("./snapshot.json", { cache: "no-store" });
-  if (!res.ok) throw Error("The encrypted snapshot is unavailable.");
-  const box = await res.json();
-  let snapshot;
-  try {
-    snapshot = await decrypt(key, box, "snapshot");
-  } catch {
-    throw Error("This key could not unlock the current snapshot.");
-  }
-  if (snapshot.version !== 1 || !Array.isArray(snapshot.projects))
-    throw Error("Unsupported dashboard snapshot.");
+  const snapshot = await readSnapshot(key);
   secret = key;
   data = snapshot;
   pending = new Map();
@@ -822,6 +816,64 @@ async function unlock(s) {
   $("#unlock-form").reset();
   route();
 }
+async function readSnapshot(key) {
+  const res = await fetch("./snapshot.json", { cache: "no-store" });
+  if (!res.ok) throw Error("The encrypted snapshot is unavailable.");
+  const box = await res.json();
+  let snapshot;
+  try {
+    snapshot = await decrypt(key, box, "snapshot");
+  } catch {
+    throw Error("This key could not unlock the current snapshot.");
+  }
+  if (snapshot.version !== 1 || !Array.isArray(snapshot.projects))
+    throw Error("Unsupported dashboard snapshot.");
+  return snapshot;
+}
+$("#refresh").onclick = async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  const key = secret;
+  try {
+    const latest = await readSnapshot(key);
+    if (secret !== key) return;
+    data = latest;
+    route();
+    announce("Showing the snapshot from " + time(latest.generatedAt) + ".");
+  } catch (error) {
+    announce(error.message);
+  } finally {
+    button.disabled = false;
+  }
+};
+main.addEventListener("input", (e) => {
+  if (!e.target.matches(".answer-form textarea")) return;
+  const card = e.target.closest(".question");
+  const project = records().find(
+    (p) => p.id === card.dataset.project && p.group === card.dataset.group,
+  );
+  const q = questions(project).find((q) => q.id === card.dataset.ref);
+  const k = qkey(project, q),
+    answer = e.target.value;
+  if (!answer.trim()) pending.delete(k);
+  else {
+    const old = pending.get(k);
+    const ticket =
+      old?.status === "draft" ? old.packet.ticket : crypto.randomUUID();
+    pending.set(k, {
+      status: "draft",
+      packet: {
+        ticket,
+        group: project.group,
+        project: project.id,
+        id: q.id,
+        revision: q.revision,
+        answer,
+      },
+    });
+  }
+  void persist();
+});
 function showUnlock() {
   const d = $("#unlock");
   $("#unlock-error").textContent = "";
@@ -833,7 +885,7 @@ main.addEventListener("click", (e) => {
 $(".close").onclick = () => $("#unlock").close();
 $("#unlock-form").onsubmit = async (e) => {
   e.preventDefault();
-  const b = e.submitter;
+  const b = e.submitter || $("#unlock-form button[type=submit]");
   b.disabled = true;
   try {
     const f = $("#key-file").files[0];
