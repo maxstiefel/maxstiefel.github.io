@@ -85,8 +85,8 @@ window.ReviewerOwner = (() => {
   async function managePaper(doc) {
     const dlg=ownerDialog("Manuscript reviewers"),main=node("section");dlg.append(main);
     const feedback=node("p","","muted");feedback.setAttribute("role","status");dlg.append(feedback);
-    let room,interval,busy=false;
-    const titles={draft:"Private draft",draining:"The project is finishing its current AIW turn",open:"The project is paused for external review",closed:"Feedback is closed. The project remains paused",released:"Review hold released",releasing:"Restart authorized · waiting for the current controller lock",source_changed:"An independently changed passage needs the author’s attention"};
+    let room,interval,busy=false,awaitingUpdate=false;
+    const titles={draft:"Private draft",draining:"The project is finishing its current AIW turn",open:"Open for external review",closed:"Reviewer editing is closed",released:"Review complete",releasing:"Restart authorized · waiting for the current controller lock",source_changed:"An independently changed passage needs the author’s attention"};
     async function action(type,extra={}){
       if(busy)return;busy=true;
       for(const b of main.querySelectorAll("button"))b.disabled=true;
@@ -97,8 +97,9 @@ window.ReviewerOwner = (() => {
       finally{busy=false;}
     }
     function render(r){
+      awaitingUpdate=["draining","releasing"].includes(r.state)||(!r.url&&r.state==="open")||r.submission?.items?.some(i=>["approved_pending","prepared"].includes(i.status));
       main.replaceChildren(node("h2",r.title),node("p",titles[r.state]||r.state));if(r.notice)main.append(node("p",r.notice));
-      if(r.state==="draft"){main.append(node("p","Preparing a reviewer link pauses this paper’s entire academic project after its current turn. The project resumes only when you explicitly restart it."),button("Prepare reviewer link and pause project",()=>action("prepare")));return;}
+      if(r.state==="draft"){main.append(node("p",r.pauseProject?"The project will pause once its current turn finishes.":"Reviewers share a fixed edition of this manuscript. The project continues while you collect feedback."),button(r.pauseProject?"Prepare reviewer link and pause project":"Prepare reviewer link",()=>action("prepare")));return;}
       if(r.state==="open"&&r.url){
         const input=node("input");input.readOnly=true;input.value=r.url;input.style.width="100%";input.setAttribute("aria-label","Private reviewer link");
         main.append(node("p","Send this article-only link to the reviewers you choose. Everyone using it works in the same document."),input,
@@ -119,14 +120,14 @@ window.ReviewerOwner = (() => {
           if(["pending","conflict"].includes(item.status))row.append(button("Decline suggestion",()=>action("decide",{index,decision:"reject"})));
           main.append(row);
         });
-        const restart=button("Release review hold and restart project",()=>action("restart"));
+        const restart=button(r.pauseProject?"Release review hold and restart project":"Finish review",()=>action("restart"));
         restart.disabled=items.some(i=>!["applied","rejected"].includes(i.status));main.append(restart);
       }
       if(r.state!=="released")main.append(button("Refresh review status",()=>action("state")));
     }
     dlg.addEventListener("close",()=>clearInterval(interval));await action("state");
     if(!dlg.open)return;
-    interval=setInterval(()=>{if(dlg.open&&!busy&&main.querySelector("input")!==document.activeElement)action("state");},15000);
+    interval=setInterval(()=>{if(dlg.open&&!document.hidden&&!busy&&awaitingUpdate&&main.querySelector("input")!==document.activeElement)action("state");},15000);
   }
 
   function panel(docs, group, project) {

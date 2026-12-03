@@ -102,16 +102,31 @@
     }
     if(revisionChanged&&version&&!v.blocks){serial=-1;return;}
     version=v.revision;serial=v.serial;
+    if(v.blocks)changes.clear();
     for(const [id,c] of Object.entries(v.changes||{}))changes.set(id,c);
     if(v.blocks)build(v.blocks);
     else for(const id of (changed?[...cells.keys()]:Object.keys(v.changes||{})))renderCell(id);
     $("title").textContent=v.title;document.title=v.title+" · Academic Observatory";
-    $("connection").textContent=v.notice||({draft:"Private working draft · only the owner has access",open:"Live shared review · changes synchronize across devices",closed:"Review closed · the author is evaluating the returned changes",released:"Review completed · the project can resume",draining:"The AIW is finishing its current turn before review",source_changed:"The working source changed · contact the author"}[state]||"Connected");
+    $("connection").textContent=v.notice||({draft:"Private working draft · only the owner has access",open:"Live shared review · changes synchronize across devices",closed:"Review closed · the author is evaluating the returned changes",released:"Review completed",draining:"The AIW is finishing its current turn before review",source_changed:"The working source changed · contact the author"}[state]||"Connected");
   }
+  let syncTimer, idleReads=0;
   async function sync(){
-    if(polling||document.hidden)return;polling=true;
-    try{apply(await command({op:"read",since:serial}));}catch(e){$("connection").textContent=e.message||"The host is unavailable. Retrying…";}
-    finally{polling=false;}
+    clearTimeout(syncTimer);
+    if(polling||document.hidden)return;
+    polling=true;
+    const previous=serial;
+    let delay=3000;
+    try{
+      apply(await command({op:"read",since:serial}));
+      idleReads=previous===serial?idleReads+1:0;
+      if(idleReads>3)delay=10000;
+    }catch(e){
+      $("connection").textContent=e.message||"The host is unavailable. Retrying…";
+      delay=15000;
+    }finally{
+      polling=false;
+      if(!document.hidden)syncTimer=setTimeout(sync,delay);
+    }
   }
   function makeEditor(el){
     const id=el.block.id,original=changes.get(id)?.text??el.block.text;
@@ -163,7 +178,8 @@
       if(!uuid.test(room)||!/^[A-Za-z0-9_-]{43}$/.test(params.get("key")||""))throw Error("Open the article link supplied by the author.");
       key=await crypto.subtle.importKey("raw",raw(params.get("key")),"AES-GCM",false,["encrypt","decrypt"]);gateway=params.get("gateway");if(author)$("name").value="Max";
     }
-    await sync();setInterval(sync,3000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync();});
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(syncTimer);else{idleReads=0;sync();}});
+    await sync();
   }
   start().catch(e=>{$("connection").textContent=e.message;});
 })();

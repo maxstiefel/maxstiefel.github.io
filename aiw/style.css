@@ -298,7 +298,9 @@ svg.icon {
   justify-content: center;
   isolation: isolate;
 }
-.hero canvas {
+.hero::before {
+  content:"";
+  background: url("./contours.webp") center / 100% 100% no-repeat;
   position: absolute;
   right: 0;
   top: 0;
@@ -896,7 +898,7 @@ dialog .primary {
   .hero {
     min-height: 175px;
   }
-  .hero canvas {
+  .hero::before {
     width: 78%;
   }
   .two {
@@ -1467,3 +1469,20 @@ dialog .primary {
 .science-map-figure summary span { text-decoration: underline; font-size: .9rem; }
 .science-map-figure details[open] summary { cursor: zoom-out; }
 .science-map-figure details[open] summary img { max-height: none; }
+
+.brief-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+#brief-reader { box-sizing:border-box; padding:0; border:1px solid var(--border); border-radius:12px; width:min(64rem,96vw); max-width:96vw; color:var(--ink); background:#f7faf8; box-shadow:0 20px 90px #12393245; }
+#brief-reader::backdrop { background:#102f32ab; }
+#brief-reader header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.8rem; background:white; padding:.95rem 1.25rem; border-bottom:1px solid var(--border); }
+#brief-reader h2 { margin:.25rem 0; }
+#brief-reader header p { color:var(--muted); font-size:.9rem; }
+#brief-reader iframe { display:block; width:100%; height:70vh; height:min(72dvh,56rem); border:0; }
+.product-version { border-top:3px solid var(--teal); }
+.evidence-table a[aria-current="true"] { font-weight:700; text-decoration-thickness:2px; }
+.version-choice { display:grid; gap:.35rem; max-width:38rem; margin:1.2rem 0 .6rem; }
+.version-choice label { font-size:.9rem; font-weight:650; }
+.version-choice select { width:100%; min-width:0; }
+.version-coverage { margin-top:1rem; }
+.version-coverage summary { cursor:pointer; font-weight:650; }
+.version-coverage[open] summary { margin-bottom:.85rem; }
+.model-brief-links { margin:1rem 0; gap:1rem; }
