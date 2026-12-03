@@ -3,6 +3,7 @@ const $ = (s, root = document) => root.querySelector(s);
 const main = $("#main");
 const titles = {
   overview: "Overview",
+  cv: "Academic CV",
   products: "Product library",
   methods: "Methods document",
   inbox: "Decision inbox",
@@ -14,8 +15,8 @@ const titles = {
 };
 const descriptions = {
   climatecheck:
-    "Model development, validation evidence and global processing time.",
-  academic: "Article development, research findings and manuscript abstracts.",
+    "Model development, validation evidence, and global processing time.",
+  academic: "Article development, research findings, and manuscript abstracts.",
 };
 const shapes = {
   usage: '<path d="M3 3v17h18"/><path d="m5 15 5-6 4 2 6-7"/>',
@@ -235,7 +236,7 @@ function overview() {
   let h = hero(
     "Portfolio dashboard",
     "Research overview",
-    "Track model development, follow the papers and respond to decisions across both AIWs.",
+    "Track model development, follow papers, and respond to decisions across both AIWs.",
   );
   h += data ? metrics() : lockline();
   h +=
@@ -392,6 +393,7 @@ function groupView(g, tab) {
   let h = heading("Portfolio", titles[g], descriptions[g]);
   if (!data) return h + lockline();
   h += tabs(opts, tab, [g, "all"]);
+  if (isCC && tab === "projects") return h+modelDirectory(ps);
   if (tab === "projects") return h + (isCC ? '<p><a href="#products">Compare served products and development versions</a> · <a href="#methods">Read the methods document</a></p>' : "") + grid(ps);
   return (
     h +
@@ -417,7 +419,7 @@ function paper(a,p) {
     '<article class="paper flow"><h3>' +
     esc(a.title) +
     "</h3>" +
-    (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button></div>':"") +
+    (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare academic review</button></div>':"") +
     pill(a.abstractKind || "Abstract", "plum") +
     '<p class="plain">' +
     esc(a.abstract || "Abstract unavailable.") +
@@ -771,7 +773,7 @@ function inbox() {
   if (!data) return h + lockline();
   h +=
     deliveries() +
-    '<p><a href="#reviewers">Review manuscripts, models and returned suggestions</a></p>'+
+    '<p><a href="#reviewers">Review manuscripts, models, and returned suggestions</a></p>'+
     '<div class="filters"><label>Portfolio<select id="fg"><option value="">Both portfolios</option>' +
     ["climatecheck", "academic"]
       .map(
@@ -830,10 +832,33 @@ function route() {
     parts = [];
   }
   let [g, id, tab, ref] = parts;
+  const nav=document.querySelector('aside nav');
+  nav.hidden=!data;
+  $("#lock").hidden=$("#refresh").hidden=!data;
+  if(window.guestPreviewUrl){URL.revokeObjectURL(window.guestPreviewUrl);window.guestPreviewUrl=null;}
+  if(climateGuest){
+    document.querySelector(".brand").innerHTML='<span>ClimateCheck<span class="brand-sub">Observatory</span></span>';
+    document.querySelector(".brand").href="#climatecheck";
+    nav.innerHTML='<div class="nav-title">ClimateCheck</div><a data-nav="climatecheck" href="#climatecheck">Models</a><a data-nav="products" href="#products">Product library</a><a data-nav="methods" href="#methods">Methods document</a>';
+    document.querySelector(".rail-end").hidden=true;
+    document.querySelector("#unlock-form p").textContent="Use the ClimateCheck access key supplied with your invitation.";
+    document.querySelector(".breadcrumb").firstChild.textContent="ClimateCheck ";
+    document.querySelector("footer span").textContent="ClimateCheck Observatory";
+  }
+  if(!data){
+    const title=climateGuest?"ClimateCheck Observatory":"AIW Observatory";
+    document.title=title;$("#crumb").textContent=title;$("#access").textContent="Locked";$("#asof").textContent="";
+    main.innerHTML='<section class="workspace-gate"><h1>'+esc(title)+'</h1><button type="button" class="primary" data-unlock>Unlock workspace</button></section>';return;
+  }
+  if(climateGuest){
+    g=guestRoute(g,id,tab);$("#crumb").textContent=g==="climatecheck"?"Models":titles[g];
+    document.title=$("#crumb").textContent+" · ClimateCheck Observatory";$("#access").textContent="ClimateCheck access";
+    $("#asof").textContent=time(data.generatedAt);nav.querySelector('[data-nav="'+g+'"]')?.classList.add("active");return;
+  }
   if (!Object.hasOwn(titles, g)) g = "overview";
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
-    g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{}):lockline())
+    g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{}):lockline())
     : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"
       ? usagePage()
       : g === "reviews"
@@ -885,6 +910,14 @@ function route() {
     };
     inboxRows();
   }
+  wireModelDirectory();
+  if(g==="cv")wireCV();
+  for(const b of main.querySelectorAll("[data-climate-invite]"))b.onclick=async()=>{
+    if(!data.climateAccess)return announce("Refresh the Observatory to load its ClimateCheck invitation.");
+    const url=new URL("https://maxstiefel.github.io/aiw/");url.search="?access=climatecheck";url.hash="key="+data.climateAccess;
+    try{await navigator.clipboard.writeText(url.href);announce("ClimateCheck access link copied.");}
+    catch{window.prompt("Copy the ClimateCheck access link",url.href);}
+  };
   if(g==="products")wireProducts(id);
   ReviewerOwner.bind({docs:data?.reviewDocuments||[],key:secret,crypt,decrypt});
   if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
@@ -945,6 +978,7 @@ async function unlock(s) {
     "decrypt",
   ]);
   const snapshot = await readSnapshot(key);
+  tabKey(s);
   secret = key;
   data = snapshot;
   pending = new Map();
@@ -1009,6 +1043,8 @@ async function decryptSnapshot(key, box) {
   for (const product of snapshot.productCatalog?.products || []) {
     for (const version of product.versions || []) await restore(version, "pdf");
   }
+  if(snapshot.cv)await restore(snapshot.cv,"pdf");
+  if(snapshot.methods)await restore(snapshot.methods,"previewPdf");
   for (const doc of snapshot.reviewDocuments || []) {
     await restore(doc, "content");
     await restore(doc, "sources");
@@ -1017,7 +1053,7 @@ async function decryptSnapshot(key, box) {
   return snapshot;
 }
 async function readSnapshot(key) {
-  const res = await fetch("./snapshot.json", { cache: "no-store" });
+  const res = await fetch(climateGuest?"./climatecheck.json":"./snapshot.json", { cache: "no-store" });
   if (!res.ok) throw Error("The encrypted snapshot is unavailable.");
   const box = await res.json();
   let snapshot;
@@ -1026,6 +1062,7 @@ async function readSnapshot(key) {
   } catch {
     throw Error("This key could not unlock the current snapshot.");
   }
+  if ((snapshot.audience==="climatecheck")!==climateGuest)throw Error("This key is for a different workspace.");
   if (snapshot.version !== 1 || !Array.isArray(snapshot.projects))
     throw Error("Unsupported dashboard snapshot.");
   return snapshot;
@@ -1099,6 +1136,9 @@ $("#unlock-form").onsubmit = async (e) => {
   }
 };
 $("#lock").onclick = () => {
+  tabKey(null);
+  clearMethodsPreview();
+  ReviewerOwner.bind({docs:[],key:null,crypt,decrypt});
   data = null;
   secret = null;
   pending.clear();
@@ -1223,12 +1263,12 @@ window.addEventListener("hashchange", () => {
   if (!location.hash.split("/")[3]) window.scrollTo(0, 0);
 });
 const fragment = new URLSearchParams(location.hash.slice(1));
-const startKey = fragment.get("key");
-if (startKey)
+const startKey = fragment.get("key") || tabKey();
+if (fragment.has("key"))
   history.replaceState(
     null,
     "",
-    location.pathname + location.search + href("overview"),
+    location.pathname + location.search + href(climateGuest?"climatecheck":"overview"),
   );
 route();
 if (startKey)

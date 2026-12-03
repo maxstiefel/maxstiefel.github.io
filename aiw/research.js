@@ -10,6 +10,17 @@ function detailList(label, values) {
     "</section>"
   );
 }
+function inputTable(title, rows) {
+  if (!rows?.length) return "";
+  return section(title) + '<div class="panel tablewrap"><table class="evidence-table"><thead><tr><th scope="col">Dataset</th><th scope="col">Use in model</th><th scope="col">Coverage</th><th scope="col">Use today</th></tr></thead><tbody>' +
+    rows.map(r=>'<tr><th scope="row">'+esc(r.name)+'</th><td>'+esc(r.role)+'</td><td>'+esc(r.coverage)+'</td><td>'+esc(r.status || "See study")+'</td></tr>').join("") + '</tbody></table></div>';
+}
+function recordSource(record) {
+  const title=record.sourceTitle || record.source;
+  const native=record.source && record.sourceTitle && record.source!==record.sourceTitle
+    ? '<details class="source-box"><summary>Source record</summary>'+provenance(record.source)+'</details>' : "";
+  return provenance(title)+native;
+}
 function modelGuide(p) {
   const g = p.modelGuide;
   if (!g?.plainSummary)
@@ -43,28 +54,16 @@ function modelGuide(p) {
       )
       .join("") +
     "</div>" +
-    section("Input datasets") +
-    '<div class="panel tablewrap"><table class="evidence-table"><thead><tr><th>Dataset</th><th>Use in model</th><th>Coverage</th></tr></thead><tbody>' +
-    (g.inputs || [])
-      .map(
-        (r) =>
-          "<tr><td>" +
-          esc(r.name) +
-          "</td><td>" +
-          esc(r.role) +
-          "</td><td>" +
-          esc(r.coverage) +
-          "</td></tr>",
-      )
-      .join("") +
-    "</tbody></table></div>" +
+    inputTable("Input datasets", g.inputs) +
+    inputTable("How surface and canopy fuels are represented", g.fuelInputs) +
+    (p.researchPriorities?.length ? detailList("Current research priorities", p.researchPriorities) : "") +
     '<div class="two guide-notes">' +
     detailList("Capabilities", g.capabilities) +
     detailList("Limitations", g.limitations) +
     "</div>" +
     (g.sources?.length
       ? '<details class="source-box"><summary>Model sources</summary>' +
-        list(g.sources) +
+        list(g.sourceTitles?.length ? g.sourceTitles : g.sources) +
         "</details>"
       : "")
   );
@@ -107,7 +106,7 @@ function barChart(chart) {
           Math.min(pos(0), pos(v.value)) +
           "%;width:" +
           Math.abs(pos(v.value) - pos(0)) +
-          '%"></b></div><strong>' +
+          '%;background:' + (v.value < 0 ? "#a94e19" : "#245f95") + '"></b></div><strong>' +
           esc(v.value) +
           " " +
           esc(chart.unit) +
@@ -115,7 +114,7 @@ function barChart(chart) {
       )
       .join("") +
     "</div>" +
-    provenance(chart.source)
+    recordSource(chart)
   );
 }
 function mapLayers(points) {
@@ -144,124 +143,72 @@ function mapPanel(points) {
     "<div data-map-body></div></section>"
   );
 }
-function mapLayer(points, selected = 0) {
-  const p = points[selected],
-    xs = points.map((v) => v.lon),
-    ys = points.map((v) => -v.lat);
+function mapScale(points, metric) {
+  const values=points.map(p=>p.value).filter(Number.isFinite);
+  const signed=/rank agreement|spearman/i.test(metric);
+  const overlap=/wet extent|critical success index/i.test(metric);
+  const steps=signed ? ["#a8440f","#db8b52","#f4eee5","#78a8cb","#185187"] : ["#c6dfef","#91c0dc","#5799c4","#2d75a7","#154f82"];
+  const min=signed ? -1 : overlap ? 0 : Math.min(...values), max=signed || overlap ? 1 : Math.max(...values);
+  const color=v=>{
+    if(!Number.isFinite(v))return "#8a9399";
+    const fraction=max===min ? .62 : Math.max(0,Math.min(1,(v-min)/(max-min)));
+    return steps[Math.min(steps.length-1,Math.floor(fraction*steps.length))];
+  };
+  const explain=signed ? "Orange means the two models rank cells in opposing orders. Near white means little agreement. Blue means higher-risk cells tend to coincide." :
+    overlap ? "Darker blue means more overlap between the two mapped wet areas. Zero means no overlap and one means the two footprints coincide." :
+    "Darker blue means a larger reported value. The scale applies to this metric and its displayed units.";
+  return {min,max,steps,color,explain,signed,hasValues:values.length>0};
+}
+function mapLayer(points, selected = 0, extent = "study") {
+  const p = points[selected];
   if (!p) return "";
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2,
-    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const width = Math.max(
-    16,
-    (Math.max(...xs) - Math.min(...xs)) * 1.2,
-    (Math.max(...ys) - Math.min(...ys)) * 2.7,
-  );
-  const height = width / 2.15,
-    radius = width / 160;
-  const hasValue = (i) => Number.isFinite(i.value);
-  const low = Math.min(...points.filter(hasValue).map((i) => i.value)),
-    high = Math.max(...points.filter(hasValue).map((i) => i.value));
-  const shade = (f) => "hsl(166 48% " + Math.round(64 - 40 * f) + "%)";
-  const col = (i) =>
-    hasValue(i)
-      ? shade(high > low ? (i.value - low) / (high - low) : 0.7)
-      : "#737c7a";
-  const units = p.unit ? " " + esc(p.unit) : "";
-  const amount = (v) =>
-    esc(v.toLocaleString("en-US", { maximumSignificantDigits: 5 })) + units;
-  const legend =
-    high > low
-      ? '<div class="atlas-scale"><span>' +
-        amount(low) +
-        '</span><i aria-hidden="true"></i><span>' +
-        amount(high) +
-        "</span></div>"
-      : '<div class="atlas-scale"><b aria-hidden="true" style="background:' +
-        col(points.find(hasValue) || p) +
-        '"></b><span>' +
-        (Number.isFinite(low) ? amount(low) : "Locations only") +
-        "</span></div>";
-  const unknown =
-    Number.isFinite(low) && points.some((i) => !hasValue(i))
-      ? " · Gray markers have no numeric reading."
-      : "";
-  const circles = points
-    .map(
-      (v, i) =>
-        '<circle data-point="' +
-        i +
-        '" cx="' +
-        v.lon +
-        '" cy="' +
-        -v.lat +
-        '" r="' +
-        radius +
-        '" fill="' +
-        col(v) +
-        '" stroke="white" stroke-width="' +
-        radius / 4 +
-        '"><title>' +
-        esc(v.name) +
-        " · " +
-        esc(v.value ?? "") +
-        " " +
-        esc(v.unit) +
-        "</title></circle>",
-    )
-    .join("");
-  return (
-    '<p class="chart-caption">' +
-    esc(p.metric) +
-    '</p><svg class="atlas-map" viewBox="' +
-    [cx - width / 2, cy - height / 2, width, height].join(" ") +
-    '" role="img" aria-label="' +
-    esc(p.metric) +
-    ' sites"><path d="' +
-    worldBoundaries +
-    '" fill="#e3ecdf" stroke="#92aba7" stroke-width="' +
-    width / 1450 +
-    '"/>' +
-    circles +
-    '<circle pointer-events="none" cx="' +
-    p.lon +
-    '" cy="' +
-    -p.lat +
-    '" r="' +
-    radius * 1.65 +
-    '" fill="none" stroke="#182e38" stroke-width="' +
-    radius / 3 +
-    '"/></svg>' +
-    legend +
-    '<p class="chart-caption">This layer shows ' +
-    points.length +
-    " mapped " +
-    (points.length === 1 ? "record" : "records") +
-    ". Markers locate the reported checks. Each result applies within the geographic scope described for that record." +
-    unknown +
-    "</p>" +
-    '<label class="chart-select">Site<select data-map-site>' +
-    points
-      .map(
-        (v, i) =>
-          '<option value="' +
-          i +
-          '" ' +
-          (i === selected ? "selected" : "") +
-          ">" +
-          esc(v.name) +
-          "</option>",
-      )
-      .join("") +
-    "</select></label><p><strong>" +
-    esc(p.name) +
-    "</strong> · " +
-    (hasValue(p) ? amount(p.value) : "Value unavailable") +
-    '</p><p class="chart-caption">' +
-    esc(p.scope) +
-    "</p>" +
-    provenance(p.source) +
-    '<small class="source">Boundaries · Natural Earth</small>'
-  );
+  const xs=points.map(v=>v.lon), ys=points.map(v=>-v.lat);
+  let cx=(Math.min(...xs)+Math.max(...xs))/2, cy=(Math.min(...ys)+Math.max(...ys))/2;
+  let width=Math.min(360,Math.max(12,(Math.max(...xs)-Math.min(...xs))*1.24,(Math.max(...ys)-Math.min(...ys))*2.55));
+  if (extent==="world") { cx=0;cy=0;width=360; }
+  if (extent==="site") { cx=p.lon;cy=-p.lat;width=11; }
+  const height=width===360 ? 180 : width/2.1, radius=width/135;
+  cx=Math.max(-180+width/2, Math.min(180-width/2,cx));cy=Math.max(-90+height/2,Math.min(90-height/2,cy));
+  const scale=mapScale(points,p.metric || "");
+  const amount=v=>esc(v.toLocaleString("en-US",{maximumSignificantDigits:5}))+ (p.unit ? " "+esc(p.unit) : "");
+  const has=v=>Number.isFinite(v.value);
+  let legend;
+  if (!scale.hasValues) legend="Gray circles show locations without a numerical reading.";
+  else if (scale.min===scale.max) legend="Blue circles mark the recorded value of "+amount(scale.min)+".";
+  else {
+    const palette=scale.steps.map((color,i)=>color+" "+(20*i)+"% "+(20*i+20)+"%").join(",");
+    legend='<div class="atlas-scale"><span>'+amount(scale.min)+'</span><i style="background:linear-gradient(to right,'+palette+')" aria-hidden="true"></i><span>'+amount(scale.max)+'</span></div>'+esc(scale.explain);
+  }
+  const shapes=points.map((v,i)=>'<circle data-point="'+i+'" cx="'+v.lon+'" cy="'+(-v.lat)+'" r="'+radius+'" style="fill:'+scale.color(v.value)+'" stroke="#334a58" stroke-width="'+radius/6+'"><title>'+esc(v.name)+' · '+(has(v)?amount(v.value):"Location only")+'</title></circle>').join("");
+  const track=points.length>1 && points.every(v=>/observed best-track/.test((v.metric || "").toLowerCase())) ?
+    '<polyline fill="none" stroke="#6f8191" stroke-width="'+width/620+'" points="'+points.map(v=>v.lon+','+(-v.lat)).join(" ")+'"/>' : "";
+  return '<label class="chart-select">Map extent<select data-map-extent>'+
+    [["study","Study area"],["world","World"],["site","Selected location"]].map(([val,label])=>'<option value="'+val+'" '+(extent===val?'selected':'')+'>'+label+'</option>').join("")+
+    '</select></label><p class="chart-caption">'+esc(p.metric)+'</p><svg class="atlas-map" style="max-height:68vh" viewBox="'+
+    [cx-width/2,cy-height/2,width,height].join(" ")+'" role="img" aria-label="'+esc(p.metric)+' mapped locations"><path d="'+worldBoundaries+'" fill="#e5e8e6" stroke="#8c999e" stroke-width="'+width/1400+'"/>'+
+    track+shapes+'<circle pointer-events="none" cx="'+p.lon+'" cy="'+(-p.lat)+'" r="'+radius*1.65+'" fill="none" stroke="#162a37" stroke-width="'+radius/3+'"/></svg>'+
+    '<div class="chart-caption">'+legend+(scale.hasValues && points.some(v=>!has(v)) ? ' Gray markers have no numeric reading.' : '')+'</div>'+
+    '<p class="chart-caption">'+points.length+' mapped '+(points.length===1?'record':'records')+'. The outlined marker is the selected location.</p>'+
+    '<label class="chart-select">Location<select data-map-site>'+points.map((v,i)=>'<option value="'+i+'" '+(i===selected?'selected':'')+'>'+esc(v.name)+'</option>').join("")+'</select></label>'+
+    '<p><strong>'+esc(p.name)+'</strong> · '+(has(p)?amount(p.value):'Location only')+'</p><p class="chart-caption">'+esc(p.scope)+'</p>'+recordSource(p)+'<small class="source">Boundaries · Natural Earth</small>';
+}
+function wireMap(body,layers,choice) {
+  let selected=0, extent="study";
+  const draw=()=>{body.innerHTML=mapLayer(layers[Number(choice?.value||0)]?.sites || [],selected,extent);};
+  if(choice)choice.onchange=()=>{selected=0;draw();};
+  body.onchange=e=>{
+    if(e.target.matches("[data-map-extent]")) { extent=e.target.value; draw(); body.querySelector("[data-map-extent]")?.focus(); }
+    if(e.target.matches("[data-map-site]")) { selected=Number(e.target.value); draw(); body.querySelector("[data-map-site]")?.focus(); }
+  };
+  body.onclick=e=>{const node=e.target.closest("[data-point]");if(node){selected=Number(node.dataset.point);draw();}};
+  draw();
+}
+function scienceFigures(figures) {
+  return (figures || []).filter(f=>/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(f.dataUrl)).map(f=>
+    '<figure class="panel science-map-figure"><h3>'+esc(f.title)+'</h3><figcaption>'+esc(f.caption)+'</figcaption><details><summary><img loading="lazy" alt="'+esc(f.title)+'" src="'+f.dataUrl+'"/><span>Enlarge map or restore overview</span></summary></details>'+recordSource(f)+'</figure>').join("");
+}
+function rankExplanation() {
+  return '<section class="interpretation"><h3>What does rank agreement mean?</h3><p>Take the burnable cells around one community and sort them from lowest to highest burn probability. Spearman’s rank correlation compares that ordering across the two maps. A score of +1 means the order matches, 0 means there is no consistent ordering, and −1 means the order reverses.</p><p>Two maps can agree about which cells face the greatest danger while assigning different burn probabilities. Observed-fire checks test a different question: whether burned cells had higher modeled risk.</p></section>';
 }
 function validationReport(p) {
   const g = p.modelGuide || {},
@@ -276,6 +223,7 @@ function validationReport(p) {
         esc(g.synthesis) +
         "</p></div>"
       : "") +
+    (p.id === "wildfire" ? rankExplanation() : "") +
     (charts.length
       ? '<section class="plot-panel panel">' +
         selectList(
@@ -288,6 +236,7 @@ function validationReport(p) {
         "</div></section>"
       : "") +
     (p.mapPoints?.length ? mapPanel(p.mapPoints) : "") +
+    scienceFigures(p.figures) +
     (rs.length
       ? '<div class="section-head"><h3>Validation evidence</h3><span class="meta">' +
         rs.length +
@@ -317,8 +266,8 @@ function validationReport(p) {
                 .map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>")
                 .join("") +
               "</dl>" +
-              provenance(r.source) +
-              (r.detailSource && r.detailSource !== r.source
+              recordSource(r) +
+              (!r.sourceTitle && r.detailSource && r.detailSource !== r.source
                 ? provenance(r.detailSource)
                 : "") +
               "</div></details>",
@@ -330,6 +279,15 @@ function validationReport(p) {
   );
 }
 function wireResearchViews() {
+  const copyPrompt = document.querySelector("[data-copy-combined-prompt]");
+  if (copyPrompt) copyPrompt.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(data.combinedReviewPrompt);
+      announce("Combined progress prompt copied.");
+    } catch {
+      window.prompt("Copy the combined progress prompt", data.combinedReviewPrompt);
+    }
+  };
   document.querySelectorAll("[data-model]").forEach((el) => {
     const p = rows("climatecheck").find((x) => x.id === el.dataset.model);
     if (!p) return;
@@ -341,26 +299,7 @@ function wireResearchViews() {
         ));
     const body = el.querySelector("[data-map-body]");
     if (!body) return;
-    const layers = mapLayers(p.mapPoints),
-      layer = el.querySelector("[data-map-layer]");
-    const draw = (site = 0) => {
-      body.innerHTML = mapLayer(
-        layers[Number(layer?.value || 0)]?.sites || [],
-        site,
-      );
-    };
-    if (layer) layer.onchange = () => draw();
-    body.onchange = (e) => {
-      if (e.target.matches("[data-map-site]")) {
-        draw(Number(e.target.value));
-        body.querySelector("select")?.focus();
-      }
-    };
-    body.onclick = (e) => {
-      const node = e.target.closest("[data-point]");
-      if (node) draw(Number(node.dataset.point));
-    };
-    draw();
+    wireMap(body,mapLayers(p.mapPoints),el.querySelector("[data-map-layer]"));
   });
   document.querySelectorAll("[data-meter]").forEach((el) => {
     const account = data.usage?.accounts?.find(
@@ -613,6 +552,13 @@ function weeklyMeter(w) {
     '</p><p class="source">' +
     esc(age) +
     "</p>";
+  if (Number.isFinite(w.aiwCeilingAtReading)) {
+    const space = Math.max(0, w.aiwCeilingAtReading - w.usedPercent);
+    html += '<p class="reading-note">At this reading, the weekly AIW ceiling was <strong>' +
+      esc(usagePercent(w.aiwCeilingAtReading)) + '</strong>. The account had ' +
+      esc(space.toLocaleString("en-US", {maximumFractionDigits: 2})) +
+      ' percentage points available below that ceiling before outstanding calls.</p>';
+  }
   if (expired)
     html +=
       '<p class="reading-note">A reading for the new period is pending.</p>';
@@ -682,6 +628,7 @@ function usagePage() {
         "Subscriptions are shared across the AIWs and interactive sessions.",
     ) +
     "</p>";
+  html+='<section class="panel flow"><h2>Weekly AIW reserve</h2><p>Personal accounts start with a 75% usage ceiling. It rises to 90% as the final six hours approach. During those six hours, the weekly ceiling is 100%. Academic OpenAI has no personal reserve and is the first choice for article work. Short-window limits still apply.</p><p>Each workflow reserves its estimated call cost before starting. Interactive use and unmetered calls in progress can change the balance before the provider reports it.</p></section>';
   for (const a of accounts) {
     const windows = a.windows || [];
     html +=
@@ -831,11 +778,16 @@ function reviewsPage() {
   let h = heading(
     "Development",
     "AIW reviews",
-    "Scientific direction, accomplishments, open questions and improvements from both AIWs.",
+    "Scientific direction, accomplishments, open questions, and improvements from both AIWs.",
   );
   if (!data) return h + lockline();
   h +=
-    '<p class="reading-note">Both AIWs review their work every other day. Open a project for its scientific direction, open questions and next test. The daily review is shown until the first two-day response is accepted.</p>';
+    '<p class="reading-note">Both AIWs review their work every other day. Open a project for its scientific direction, open questions, and next test. The daily review is shown until the first two-day response is accepted.</p>';
+  if (data.combinedReviewPrompt) {
+    h += '<details class="panel"><summary>Combined progress and troubleshooting prompt</summary>' +
+      '<button type="button" data-copy-combined-prompt>Copy prompt</button><div class="report-prose">' +
+      reviewText(data.combinedReviewPrompt) + '</div></details>';
+  }
   for (const g of ["climatecheck", "academic"]) {
     h += section(titles[g]);
     const portfolio = data.reviews?.[g]?.portfolio;

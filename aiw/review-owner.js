@@ -39,10 +39,100 @@ window.ReviewerOwner = (() => {
     if(result.error) throw Error(result.error);
     return result;
   }
+  function ownButtons(doc) {
+    const paper=doc.kind==="manuscript", id=html(doc.id);
+    return '<button type="button" class="secondary" data-review-document="'+id+'">'+html(doc.title)+'</button>'+
+      (paper?' <button type="button" data-prepare-academic="'+id+'">Prepare or manage reviewers</button>':'');
+  }
+  function ownerDialog(title) {
+    document.getElementById("academic-owner-dialog")?.close();
+    const dlg=node("dialog");dlg.id="academic-owner-dialog";dlg.setAttribute("aria-label",title);
+    dlg.style.cssText="box-sizing:border-box;width:min(1100px,96vw);max-width:96vw;max-height:94vh;background:#fff;color:#193638;border:1px solid #93aca4;border-radius:10px;padding:clamp(10px,2vw,22px);overflow:auto";
+    const head=node("div");head.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:.6rem";
+    head.append(node("strong",title),button("Close",()=>dlg.close()));dlg.append(head);document.body.append(dlg);
+    dlg.addEventListener("close",()=>dlg.remove(),{once:true});dlg.showModal();return dlg;
+  }
+  function liveReader(doc) {
+    const dlg=ownerDialog("Working manuscript"),frame=node("iframe");
+    frame.title=doc.title;frame.referrerPolicy="no-referrer";
+    frame.style.cssText="width:100%;height:78vh;border:0;margin-top:.6rem;background:#f8f7f2";
+    let port;
+    function connect(e){
+      if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=="academic-observatory-owner"||!e.ports[0])return;
+      port=e.ports[0];port.onmessage=async m=>{
+        const {id,body}=m.data||{};
+        if(!id||!["read","change"].includes(body?.op))return;
+        try{port.postMessage({id,data:await request({action:"live.read",document:doc.id,body})});}
+        catch(err){port.postMessage({id,error:err.message});}
+      };
+    }
+    window.addEventListener("message",connect);dlg.addEventListener("close",()=>{window.removeEventListener("message",connect);port?.close();});
+    // Keep the verified local/deployed reader origin and use only the article-bound fragment.
+    let fragment="";
+    if(doc.authorUrl){
+      try{const u=new URL(doc.authorUrl);if(u.origin==="https://maxstiefel.github.io"&&u.pathname==="/aiw/academic-room.html"&&new URLSearchParams(u.hash.slice(1)).get("access")==="author")fragment=u.hash;}catch{}
+    }
+    frame.src="./academic-room.html"+(fragment||"#owner");dlg.append(frame);
+    // Resolve a just-released review locally while an older encrypted snapshot is still cached.
+    if(fragment)request({action:"live.editor",document:doc.id}).then(fresh=>{
+      if(!dlg.open||!fresh.authorUrl)return;
+      const u=new URL(fresh.authorUrl),newRoom=new URLSearchParams(u.hash.slice(1)).get("room"),oldRoom=new URLSearchParams(fragment.slice(1)).get("room");
+      if(newRoom!==oldRoom&&u.origin==="https://maxstiefel.github.io"&&u.pathname==="/aiw/academic-room.html"){
+        doc.authorUrl=fresh.authorUrl;frame.src="./academic-room.html"+u.hash;
+      }
+    }).catch(()=>{});
+  }
+  async function managePaper(doc) {
+    const dlg=ownerDialog("Manuscript reviewers"),main=node("section");dlg.append(main);
+    const feedback=node("p","","muted");feedback.setAttribute("role","status");dlg.append(feedback);
+    let room,interval,busy=false;
+    const titles={draft:"Private draft",draining:"The project is finishing its current AIW turn",open:"The project is paused for external review",closed:"Feedback is closed. The project remains paused",released:"Review hold released",releasing:"Restart authorized · waiting for the current controller lock",source_changed:"An independently changed passage needs the author’s attention"};
+    async function action(type,extra={}){
+      if(busy)return;busy=true;
+      for(const b of main.querySelectorAll("button"))b.disabled=true;
+      try{
+        const result=await request({action:"live."+type,document:doc.id,...(room?{room}:{}),...extra});room=result.id;
+        if(dlg.open){render(result);feedback.textContent="";}
+      }catch(e){feedback.textContent=e.message;for(const b of main.querySelectorAll("button"))b.disabled=false;}
+      finally{busy=false;}
+    }
+    function render(r){
+      main.replaceChildren(node("h2",r.title),node("p",titles[r.state]||r.state));if(r.notice)main.append(node("p",r.notice));
+      if(r.state==="draft"){main.append(node("p","Preparing a reviewer link pauses this paper’s entire academic project after its current turn. The project resumes only when you explicitly restart it."),button("Prepare reviewer link and pause project",()=>action("prepare")));return;}
+      if(r.state==="open"&&r.url){
+        const input=node("input");input.readOnly=true;input.value=r.url;input.style.width="100%";input.setAttribute("aria-label","Private reviewer link");
+        main.append(node("p","Send this article-only link to the reviewers you choose. Everyone using it works in the same document."),input,
+          button("Copy private reviewer link",async()=>{try{await navigator.clipboard.writeText(r.url);feedback.textContent="Link copied.";}catch{input.focus();input.select();feedback.textContent="Select and copy the link.";}}));
+      }
+      if(["draining","open","source_changed"].includes(r.state))main.append(button("Close reviewer editing and collect changes",()=>action("close")));
+      if(r.state==="closed"){
+        const items=r.submission?.items||[];main.append(node("h3","Incorporate returned feedback"));
+        if(!items.length)main.append(node("p","No changes or comments were submitted."));
+        items.forEach((item,index)=>{
+          const row=node("article");row.style.cssText="padding:1em 0;border-top:1px solid #d8e2df;overflow-wrap:anywhere";
+          row.append(node("strong",labels[item.status]||item.status));const before=node("p");
+          if(item.after!=null){before.append(node("del",item.before));const next=node("p");next.append(node("ins",item.after||"[Delete passage]"));row.append(before,next);}
+          else row.append(node("blockquote",item.before));
+          if(item.comment){const comment=node("p",item.comment);comment.style.whiteSpace="pre-wrap";row.append(comment);}
+          if(item.reason)row.append(node("p",item.reason));
+          if(item.status==="pending")row.append(button("Approve and incorporate",()=>action("decide",{index,decision:"approve"})));
+          if(["pending","conflict"].includes(item.status))row.append(button("Decline suggestion",()=>action("decide",{index,decision:"reject"})));
+          main.append(row);
+        });
+        const restart=button("Release review hold and restart project",()=>action("restart"));
+        restart.disabled=items.some(i=>!["applied","rejected"].includes(i.status));main.append(restart);
+      }
+      if(r.state!=="released")main.append(button("Refresh review status",()=>action("state")));
+    }
+    dlg.addEventListener("close",()=>clearInterval(interval));await action("state");
+    if(!dlg.open)return;
+    interval=setInterval(()=>{if(dlg.open&&!busy&&main.querySelector("input")!==document.activeElement)action("state");},15000);
+  }
+
   function panel(docs, group, project) {
     const active=docs.filter(d=>d.group===group && d.project===project);
     return '<section class="panel"><h2>Review workspace</h2><p>Open the current document, prepare a private copy for a reviewer, or decide on returned suggestions.</p>'+
-      (active.length?active.map(d=>'<p><button type="button" class="secondary" data-review-document="'+html(d.id)+'">'+html(d.title)+'</button></p>').join(""):'<p class="muted">A working document is unavailable in this snapshot.</p>')+'</section>';
+      (active.length?active.map(d=>'<p>'+ownButtons(d)+'</p>').join(""):'<p class="muted">A working document is unavailable in this snapshot.</p>')+'</section>';
   }
   const labels={pending:"Awaiting your decision", approved_pending:"Approved · waiting for the project", prepared:"Approved · being applied",applied:"Applied to working document",queued:"Approved · queued for the Studio",delivered:"Delivered to model development",rejected:"Declined",conflict:"Source changed · new review required"};
   function counts(statuses={}) {
@@ -51,7 +141,7 @@ window.ReviewerOwner = (() => {
   function directory(docs, activity) {
     return [["manuscript","Working manuscripts"],["model","ClimateCheck models"],["methods","ClimateCheck methods"]].map(([kind,title])=>
       '<section class="panel flow reviewer-directory"><h2>'+title+'</h2><ul>'+docs.filter(d=>d.kind===kind).map(d=>
-        '<li><button type="button" data-review-document="'+html(d.id)+'">'+html(d.title)+'</button>'+
+        '<li>'+ownButtons(d)+
         '<small data-review-count="'+html(d.id)+'">'+counts(activity[d.id])+'</small></li>').join("")+'</ul></section>').join("");
   }
   async function refreshDirectory() {
@@ -173,8 +263,12 @@ window.ReviewerOwner = (() => {
     context=options;
     if(listener)return;listener=true;
     document.addEventListener("click",e=>{
-      const b=e.target.closest("[data-review-document]"); if(!b)return;
-      const doc=context.docs.find(d=>d.id===b.dataset.reviewDocument);
+      const b=e.target.closest("[data-review-document],[data-prepare-academic]"); if(!b)return;
+      const doc=context.docs.find(d=>d.id===(b.dataset.reviewDocument||b.dataset.prepareAcademic));
+      if(doc?.kind==="manuscript"){
+        if(b.dataset.prepareAcademic)managePaper(doc);else liveReader(doc);
+        return;
+      }
       if(doc)openDoc(doc).catch(err=>{const p=document.querySelector("#review-owner-dialog [role=status]");if(p)p.textContent=err.message;});
     });
   }

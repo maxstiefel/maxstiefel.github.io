@@ -1388,6 +1388,29 @@ dialog .primary {
 .catalog-filter {margin:1.6rem 0;max-width:36rem}
 .catalog-filter label {display:block;font-weight:600;margin-bottom:.4rem}
 .catalog-filter input {width:100%}
+.model-status-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  align-items: center;
+  gap: .4rem 1rem;
+  max-width: 44rem;
+}
+.model-status-filter label {grid-column:1/-1;margin:0}
+.model-status-filter select {min-width:0;width:100%;min-height:2.75rem}
+.workspace-gate {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1.6rem;
+  min-height: clamp(16rem, 48vh, 29rem);
+  padding: clamp(1.2rem, 5vw, 4rem);
+  background: white;
+  border: 1px solid var(--border);
+  border-top: .3rem solid var(--teal);
+  border-radius: .8rem;
+}
+.workspace-gate button {min-height:2.75rem}
+@media(max-width:600px){.model-status-filter{grid-template-columns:minmax(0,1fr)}}
 .catalog-grid,.brief-examples {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}
 .product-tile {display:flex;flex-direction:column;gap:.8rem;padding:1.35rem;background:white;border:1px solid var(--border);border-radius:.8rem;color:var(--ink);text-decoration:none}
 .product-tile:hover,.product-tile:focus-visible {border-color:var(--teal)}
@@ -1430,3 +1453,17 @@ dialog .primary {
 .reviewer-directory li:last-child{border-bottom:0}
 .reviewer-directory button{text-align:left;white-space:normal;max-width:100%;line-height:1.45}
 .reviewer-directory small:not(:empty){display:block;margin:.35rem 0;color:#325d53}
+
+[hidden]{display:none!important}
+.two:has(>section.panel){align-items:stretch;grid-auto-rows:1fr}
+.two>section.panel+section.panel{margin-top:0}
+.guest-methods-preview{width:100%;height:82vh;border:1px solid #c7d4cf;margin-top:1rem}
+@media(max-width:760px){.two:has(>section.panel){grid-auto-rows:auto}}
+
+.science-map-figure { margin: 1rem 0; }
+.science-map-figure figcaption { max-width: 80ch; }
+.science-map-figure summary { display: grid; justify-items: center; gap: .5rem; padding: .6rem; color: var(--ink); cursor: zoom-in; }
+.science-map-figure summary img { display: block; max-width: 100%; max-height: 21rem; width: auto; height: auto; }
+.science-map-figure summary span { text-decoration: underline; font-size: .9rem; }
+.science-map-figure details[open] summary { cursor: zoom-out; }
+.science-map-figure details[open] summary img { max-height: none; }
