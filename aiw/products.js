@@ -4,6 +4,13 @@ function catalogVersionKind(version) {
   if (version.kind === "served" && version.evidenceLevel === "serving-inventory") return "Documented route";
   return {served:"Served product", development:"In development", inventory:"Inventory record"}[version.kind] || version.status || "Recorded version";
 }
+function guideBriefLinks(model) {
+  return (data.productCatalog?.products||[]).filter(p=>p.developmentIds?.includes(model.id)).map(product=>{
+    const version=product.versions.find(v=>v.modelId===model.id && v.pdf);
+    const reader=version ? '<a class="button primary" href="'+href('products',product.id,version.id,'brief')+'">View development brief</a>' : '';
+    return '<div class="brief-actions model-brief-links">'+reader+'<a href="'+href('products',product.id)+'">Compare '+esc(product.name)+' versions</a></div>';
+  }).join("");
+}
 function briefSources(sources) {
   if (!sources?.length) return "";
   return '<details class="source-box"><summary>Provenance and source records</summary><ul>' +
@@ -17,7 +24,7 @@ function briefVersion(p,v) {
   const charts=(v.charts||[]).filter(c=>c.values?.length);
   return '<article class="panel flow product-version"><div class="card-top">'+pill(catalogVersionKind(v), v.kind==="development"?"plum":"")+
     '<span class="meta">'+esc(v.asOf||"")+'</span></div><h2>'+esc(v.label)+'</h2><p class="lead">'+esc(v.headline)+'</p>'+
-    (v.pdf?'<button type="button" class="primary" data-brief-pdf="'+esc(v.id)+'">Download one-page PDF</button>':'')+
+    (v.pdf?'<div class="brief-actions"><button type="button" class="primary" data-brief-preview>View one-page brief</button><button type="button" data-brief-pdf="'+esc(v.id)+'">Download PDF</button></div>':'')+
     '<div class="brief-sections"><section><h3>What changed</h3>'+briefText(v.whatChanged)+'</section><section><h3>How it works</h3>'+briefText(v.method)+'</section></div>'+
     '<h3>Client change notes</h3>'+briefText(v.clientImpact)+
     (examples.length?'<h3>Examples</h3><div class="brief-examples">'+examples.map(e=>'<div><strong>'+esc(e.value)+'</strong><b>'+esc(e.label)+'</b><p>'+esc(e.detail)+'</p></div>').join('')+'</div>':'')+
@@ -26,7 +33,7 @@ function briefVersion(p,v) {
     '<h3>Coverage and limitations</h3><p>'+esc(v.geography)+'</p>'+briefText(v.limitations)+briefSources(v.sources)+'</article>';
 }
 function productsPage(id,vid) {
-  let html=heading('ClimateCheck','Product library','Compare what clients receive with the models in development. Download a one-page brief for a recorded version.');
+  let html=heading('ClimateCheck','Product library','Compare what clients receive with the models in development. View or download a one-page brief for each version.');
   if (!data) return html+lockline();
   const catalog=data.productCatalog||{}, products=catalog.products||[];
   const warning=(catalog.warnings||[]).map(v=>'<p class="warnings">'+esc(v)+'</p>').join('');
@@ -45,11 +52,15 @@ function productsPage(id,vid) {
   html='<a class="back" href="#products">All ClimateCheck products</a>'+heading("ClimateCheck product",p.name,p.description);
   if(p.developmentIds?.length)html+='<p>'+p.developmentIds.map(k=>'<a href="'+href('climatecheck',k,'guide')+'">Open the '+esc(rows('climatecheck').find(m=>m.id===k)?.name||k)+' model guide</a>').join(' · ')+'</p>';
   if(!v)return html+warning+'<p class="empty">The tracker lists this product. A version-specific source is still needed.</p>';
-  html+='<div class="section-head"><h2>Versions and coverage</h2></div><div class="tablewrap panel"><table class="evidence-table"><thead><tr><th>Version or surface</th><th>Evidence status</th><th>Geography</th><th>Evidence date</th></tr></thead><tbody>'+
-   versions.map(x=>'<tr><th scope="row"><a href="'+href('products',p.id,x.id)+'" '+(v===x?'aria-current="true"':'')+'>'+esc(x.label)+'</a></th><td>'+esc(x.status)+'</td><td>'+esc(x.geography)+'</td><td>'+esc(x.asOf)+'</td></tr>').join('')+'</tbody></table></div>';
-  return html+briefVersion(p,v)+warning;
+  const chooser='<div class="version-choice"><label for="brief-version">Product version</label><select id="brief-version">'+versions.map(x=>'<option value="'+esc(x.id)+'" '+(x===v?'selected':'')+'>'+esc(x.label)+'</option>').join("")+'</select></div>';
+  html+=chooser+briefVersion(p,v);
+  html+='<details class="panel version-coverage"><summary>Compare versions and coverage ('+versions.length+')</summary><div class="tablewrap"><table class="evidence-table"><thead><tr><th>Version or surface</th><th>Evidence status</th><th>Geography</th><th>Evidence date</th></tr></thead><tbody>'+
+   versions.map(x=>'<tr><th scope="row"><a href="'+href('products',p.id,x.id)+'" '+(v===x?'aria-current="true"':'')+'>'+esc(x.label)+'</a></th><td>'+esc(x.status)+'</td><td>'+esc(x.geography)+'</td><td>'+esc(x.asOf)+'</td></tr>').join('')+'</tbody></table></div></details>';
+  return html+warning;
 }
 function wireProducts(id) {
+  const chooser=document.getElementById('brief-version');
+  if(chooser)chooser.onchange=()=>{location.hash=href("products",id,chooser.value);};
   const search=document.getElementById('product-find');
   if(search)search.oninput=()=>{
     let count=0;
@@ -67,12 +78,46 @@ function wireProducts(id) {
     wireMap(body,layers,select);
   }
   const btn=main.querySelector('[data-brief-pdf]');
-  if(btn)btn.onclick=()=>{
-    const p=data.productCatalog.products.find(p=>p.id===id);
-    const v=p.versions.find(v=>v.id===btn.dataset.briefPdf);
-    const raw=Uint8Array.from(atob(v.pdf),c=>c.charCodeAt(0));
-    const file=URL.createObjectURL(new Blob([raw],{type:'application/pdf'}));
-    const a=document.createElement('a');a.href=file;a.download=(p.id+'-'+v.id).replace(/[^a-zA-Z0-9_-]/g,'-')+'.pdf';a.click();
-    setTimeout(()=>URL.revokeObjectURL(file),60000);
-  };
+  if(!btn)return;
+  const view=main.querySelector('[data-brief-preview]');
+  const product=data.productCatalog.products.find(p=>p.id===id);
+  const version=product.versions.find(v=>v.id===btn.dataset.briefPdf);
+  const filename=(product.id+'-'+version.id).replace(/[^a-zA-Z0-9_-]/g,'-')+'.pdf';
+  async function open(preview) {
+    btn.disabled=view.disabled=true;
+    try {
+      const raw=typeof version.pdf==="function" ? await version.pdf() : un64(version.pdf);
+      if(!btn.isConnected)return;
+      const url=URL.createObjectURL(new Blob([raw],{type:"application/pdf"}));
+      if(preview)showBriefPreview(url,product.name,version.label,filename,view);
+      else {
+        const a=document.createElement("a");
+        a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),15000);
+      }
+    } catch {announce("The brief could not be opened. Refresh the product library and try again.");}
+    finally {btn.disabled=view.disabled=false;}
+  }
+  btn.onclick=()=>open(false);
+  view.onclick=()=>open(true);
+  if(location.hash===href("products",id,version.id,"brief")){
+    history.replaceState(null,"",href("products",id,version.id));
+    open(true);
+  }
 }
+function closeBriefPreview() {
+  document.getElementById("brief-reader")?.close();
+}
+function showBriefPreview(url,name,version,filename,trigger) {
+  closeBriefPreview();
+  const dlg=document.createElement("dialog");
+  dlg.id="brief-reader";dlg.setAttribute("aria-labelledby","brief-reader-title");
+  dlg.innerHTML='<header><div><span class="eyebrow">ClimateCheck · Product brief</span><h2 id="brief-reader-title">'+esc(name)+'</h2><p>'+esc(version)+'</p></div><div class="brief-actions"><a class="button" download>Download PDF</a><button type="button" autofocus>Close</button></div></header><iframe title="One-page product brief"></iframe>';
+  const frame=dlg.querySelector("iframe"),link=dlg.querySelector("a");
+  link.href=url;link.download=filename;
+  dlg.querySelector("button").onclick=()=>dlg.close();
+  dlg.addEventListener("close",()=>{dlg.remove();URL.revokeObjectURL(url);if(trigger.isConnected)trigger.focus();},{once:true});
+  document.body.append(dlg);dlg.showModal();
+  frame.src=url+"#view=FitH";
+}
+window.addEventListener("pagehide",closeBriefPreview);

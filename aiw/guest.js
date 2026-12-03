@@ -43,7 +43,7 @@ function inviteExamples() {
   const examples=[
     ["ClimateCheck colleague","Please review the current and development versions for the hazards you work with. Do the examples, coverage, and client change notes reflect what clients receive?",true],
     ["ClimateCheck science advisor","Please review the model guide, inputs, and validation results. Where does the evidence support the model’s intended use, and where would an independent comparison change your assessment?",true],
-    ["Academic colleague","Please read the manuscript and add suggestions or comments directly in the shared article. We have paused automated work on the project while it is under review.",false]
+    ["Academic colleague","Please read the manuscript and add suggestions or comments directly in the shared article. This link opens the version selected for review. Your suggestions and comments appear here as you work.",false]
   ];
   return '<section class="panel flow"><h2>Reviewer invitations</h2>'+examples.map(([label,body,link])=>'<details><summary>'+esc(label)+'</summary><p>'+esc(body)+'</p>'+(link?'<button type="button" data-climate-invite>Copy ClimateCheck access link</button>':'<p>Choose the paper and select <strong>Prepare academic review</strong> to generate its private article link.</p>')+'</details>').join("")+'</section>';
 }
@@ -73,8 +73,7 @@ function guestRoute(g,id,tab) {
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],["validation","Validation"]],selected,["climatecheck",id])+
-      (selected==="validation"?evidence(model,"validation"):modelGuide(model))+
-      (data.productCatalog.products||[]).filter(x=>x.developmentIds?.includes(id)).map(x=>'<p><a href="'+href("products",x.id)+'">Compare product versions and download briefs</a></p>').join("");
+      guideBriefLinks(model)+(selected==="validation"?evidence(model,"validation"):modelGuide(model));
   }else main.innerHTML=heading("ClimateCheck","Models","Explore model development, input datasets, and validation results.")+modelDirectory(rows("climatecheck"));
   const doc=data.reviewDocuments.find(x=>x.id===(g==="methods"?"methods":model?"model/"+model.id:""));
   if(doc){

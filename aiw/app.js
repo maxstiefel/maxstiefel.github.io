@@ -109,7 +109,7 @@ function announce(msg) {
 }
 function hero(label, title, sub) {
   return (
-    '<section class="hero"><canvas aria-hidden="true"></canvas><div class="eyebrow">' +
+    '<section class="hero"><div class="eyebrow">' +
     esc(label) +
     "</div><h1>" +
     esc(title) +
@@ -117,61 +117,6 @@ function hero(label, title, sub) {
     esc(sub) +
     "</p></section>"
   );
-}
-function contours() {
-  const canvas = $(".hero canvas");
-  if (!canvas) return;
-  const w = (canvas.width = 840),
-    h = (canvas.height = 360),
-    ctx = canvas.getContext("2d");
-  // Closed contours on a smooth illustrative surface.
-  const z = (x, y) =>
-    Math.sin(x / 125 + y / 230) +
-    0.65 * Math.cos(y / 62 - x / 190) +
-    0.33 * Math.sin(x / 76 - y / 112) +
-    0.13 * Math.cos((x + y) / 35);
-  const d = 9,
-    cols = Math.ceil(w / d) + 1,
-    rs = Math.ceil(h / d) + 1,
-    field = Array.from({ length: rs }, (_, r) =>
-      Array.from({ length: cols }, (_, c) => z(c * d, r * d)),
-    );
-  for (let k = -2; k <= 2.1; k += 0.105) {
-    ctx.beginPath();
-    for (let r = 0; r < rs - 1; r++)
-      for (let c = 0; c < cols - 1; c++) {
-        const v = [
-            field[r][c],
-            field[r][c + 1],
-            field[r + 1][c + 1],
-            field[r + 1][c],
-          ],
-          xy = [
-            [0, 0],
-            [1, 0],
-            [1, 1],
-            [0, 1],
-          ],
-          points = [];
-        for (let i = 0; i < 4; i++) {
-          const j = (i + 1) % 4;
-          if (v[i] < k === v[j] < k) continue;
-          const a = (k - v[i]) / (v[j] - v[i]);
-          points.push([
-            (c + xy[i][0] + a * (xy[j][0] - xy[i][0])) * d,
-            (r + xy[i][1] + a * (xy[j][1] - xy[i][1])) * d,
-          ]);
-        }
-        for (let i = 1; i < points.length; i += 2) {
-          ctx.moveTo(...points[i - 1]);
-          ctx.lineTo(...points[i]);
-        }
-      }
-    ctx.strokeStyle =
-      "rgba(139,217,165," + (0.27 + (0.2 * (1 + Math.cos(k * 2))) / 2) + ")";
-    ctx.lineWidth = 1.15;
-    ctx.stroke();
-  }
 }
 function portfolioCard(g) {
   let ps = rows(g),
@@ -598,8 +543,7 @@ function projectView(p, tab, ref) {
     tabs(opts, tab, [p.group, p.id]);
   if (tab === "reviewers") return h + ReviewerOwner.panel(data.reviewDocuments||[],p.group,p.id);
   if (tab === "guide") {
-    const products=(data.productCatalog?.products||[]).filter(x=>x.developmentIds?.includes(p.id));
-    return h+products.map(x=>'<p><a href="'+href('products',x.id)+'">Compare '+esc(x.name)+' versions and download executive briefs</a></p>').join('')+modelGuide(p);
+    return h+guideBriefLinks(p)+modelGuide(p);
   }
   if (tab === "review") return h + reviewCard(data.reviews?.[p.group]?.[p.id]);
   if (tab === "questions")
@@ -825,6 +769,7 @@ function inboxRows() {
     (!qq.length ? '<p class="empty">No matching questions.</p>' : "");
 }
 function route() {
+  closeBriefPreview();
   let parts;
   try {
     parts = location.hash.slice(1).split("/").map(decodeURIComponent);
@@ -837,7 +782,7 @@ function route() {
   $("#lock").hidden=$("#refresh").hidden=!data;
   if(window.guestPreviewUrl){URL.revokeObjectURL(window.guestPreviewUrl);window.guestPreviewUrl=null;}
   if(climateGuest){
-    document.querySelector(".brand").innerHTML='<span>ClimateCheck<span class="brand-sub">Observatory</span></span>';
+    document.querySelector(".brand").innerHTML='<span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ClimateCheck<span class="brand-sub">Observatory</span></span>';
     document.querySelector(".brand").href="#climatecheck";
     nav.innerHTML='<div class="nav-title">ClimateCheck</div><a data-nav="climatecheck" href="#climatecheck">Models</a><a data-nav="products" href="#products">Product library</a><a data-nav="methods" href="#methods">Methods document</a>';
     document.querySelector(".rail-end").hidden=true;
@@ -923,7 +868,6 @@ function route() {
   if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
   if(g==="methods" && data)wireMethods();
   wireResearchViews();
-  contours();
   if (ref) {
     Array.from(main.querySelectorAll("[data-ref]"))
       .find((e) => e.dataset.ref === ref)
@@ -1027,12 +971,19 @@ async function decryptSnapshot(key, box) {
   const inflated = new Blob([plaintext]).stream().pipeThrough(new DecompressionStream("gzip"));
   const snapshot = await new Response(inflated).json();
   const opened = new Map();
-  async function restore(record, field) {
+  const referenced = new Set();
+  async function restore(record, field, defer = false) {
     const ref = record[field];
     if (!ref || typeof ref !== "object" || !Object.hasOwn(ref, "$aiwChunk")) return;
     const id = ref.$aiwChunk;
     if (Object.keys(ref).length !== 1 || typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) ||
         !Object.hasOwn(box.chunks, id)) throw Error("A required snapshot chunk is unavailable.");
+    referenced.add(id);
+    if (defer) {
+      const part = box.chunks[id];
+      record[field] = () => openPart(part, "aiw:snapshot:v2:chunk:" + id);
+      return;
+    }
     if (!opened.has(id)) {
       // Both the reference and the ciphertext's AAD authenticate this opaque ID.
       const raw = await openPart(box.chunks[id], "aiw:snapshot:v2:chunk:" + id);
@@ -1041,7 +992,7 @@ async function decryptSnapshot(key, box) {
     record[field] = opened.get(id);
   }
   for (const product of snapshot.productCatalog?.products || []) {
-    for (const version of product.versions || []) await restore(version, "pdf");
+    for (const version of product.versions || []) await restore(version, "pdf", true);
   }
   if(snapshot.cv)await restore(snapshot.cv,"pdf");
   if(snapshot.methods)await restore(snapshot.methods,"previewPdf");
@@ -1049,7 +1000,9 @@ async function decryptSnapshot(key, box) {
     await restore(doc, "content");
     await restore(doc, "sources");
   }
-  if (opened.size !== Object.keys(box.chunks).length) throw Error("Unexpected snapshot content.");
+  if (referenced.size !== Object.keys(box.chunks).length) throw Error("Unexpected snapshot content.");
+  box = null;
+  opened.clear();
   return snapshot;
 }
 async function readSnapshot(key) {
@@ -1271,8 +1224,12 @@ if (fragment.has("key"))
     location.pathname + location.search + href(climateGuest?"climatecheck":"overview"),
   );
 route();
-if (startKey)
+if (startKey) {
+  $("#access").textContent = "Opening";
+  main.innerHTML='<section class="workspace-gate panel" role="status"><h1>Opening the Observatory…</h1></section>';
   unlock(startKey).catch((err) => {
+    route();
     showUnlock();
     $("#unlock-error").textContent = err.message;
   });
+}
