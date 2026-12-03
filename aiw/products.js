@@ -7,7 +7,7 @@ function catalogVersionKind(version) {
 function briefSources(sources) {
   if (!sources?.length) return "";
   return '<details class="source-box"><summary>Provenance and source records</summary><ul>' +
-    sources.map(s=>'<li><strong>'+esc(s.label)+'</strong><small class="source">'+esc(s.path)+'</small></li>').join("")+'</ul></details>';
+    sources.map(s=>'<li><strong>'+esc(s.label)+'</strong>'+(s.path?'<small class="source">'+esc(s.path)+'</small>':'')+'</li>').join("")+'</ul></details>';
 }
 function briefText(value) {
   return Array.isArray(value) ? list(value) : '<p>'+esc(value)+'</p>';
@@ -32,7 +32,7 @@ function productsPage(id,vid) {
   const warning=(catalog.warnings||[]).map(v=>'<p class="warnings">'+esc(v)+'</p>').join('');
   const p=products.find(p=>p.id===id);
   if (!p) {
-    html+=warning+(catalog.summary?'<p class="lead">'+esc(catalog.summary)+'</p>':'')+'<div class="catalog-filter"><label for="product-find">Find a product</label><input type="search" id="product-find" placeholder="Search by hazard, geography or release"></div><div class="catalog-grid">';
+    html+=warning+(catalog.summary?'<p class="lead">'+esc(catalog.summary)+'</p>':'')+'<div class="catalog-filter"><label for="product-find">Find a product</label><input type="search" id="product-find" placeholder="Search by hazard, geography, or release"></div><div class="catalog-grid">';
     for (const product of products) {
       const vs=product.versions||[];
       const tags=[...new Set(vs.map(catalogVersionKind))];
@@ -64,9 +64,7 @@ function wireProducts(id) {
     const product=data.productCatalog.products.find(p=>p.id===id);
     const layers=mapLayers(product.versions.find(v=>v.id===map.dataset.briefMap).mapPoints);
     const select=map.querySelector('[data-brief-layer]'), body=map.querySelector('[data-brief-sites]');
-    const draw=(index=0)=>{body.innerHTML=mapLayer(layers[Number(select.value)].sites,index)};
-    select.onchange=()=>draw();body.onchange=e=>{if(e.target.matches('[data-map-site]')){draw(Number(e.target.value));body.querySelector('select')?.focus();}};
-    body.onclick=e=>{const el=e.target.closest('[data-point]');if(el)draw(Number(el.dataset.point));};draw();
+    wireMap(body,layers,select);
   }
   const btn=main.querySelector('[data-brief-pdf]');
   if(btn)btn.onclick=()=>{

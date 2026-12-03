@@ -1,5 +1,12 @@
 "use strict";
 let methodsChapter = "";
+let methodsPreviewUrl = "";
+function clearMethodsPreview() {
+  if (methodsPreviewUrl) URL.revokeObjectURL(methodsPreviewUrl);
+  methodsPreviewUrl = "";
+}
+window.addEventListener("hashchange", clearMethodsPreview);
+window.addEventListener("pagehide", clearMethodsPreview);
 const methodsFields = {
   geography: "Geography", resolution: "Resolution", scenarios: "Scenarios",
   time_coverage: "Time coverage", key_outputs: "Outputs"
@@ -56,7 +63,10 @@ function methodsPage() {
   methodsChapter=chapter.name;
   h += '<section class="panel flow methods-doc"><div class="card-top"><h2>Working edition</h2>'+pill(m.revision === m.originalRevision ? "Original wording" : "Revised working document")+'</div>'+
     '<p class="source">'+esc(m.original)+'</p><div class="methods-actions"><button class="primary" type="button" data-method-download>Download Word document</button>'+
+    (m.previewPdf && m.previewRevision === m.revision ? '<button type="button" data-method-preview aria-expanded="false">Preview document pages</button>' : '')+
     '<button type="button" data-method-refresh>Refresh working edition</button></div>'+
+    '<div data-method-pages></div>'+
+    (m.previewError ? '<p class="source">'+esc(m.previewError)+'</p>' : '')+
     '<details><summary>Import a revised Word document</summary><p>Choose a Word file based on this edition. Importing saves it as the working document and archives the previous revision.</p>'+
     '<label>Revised .docx <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-method-file></label>'+
     '<button type="button" data-method-import disabled>Approve and import revision</button></details></section>';
@@ -150,6 +160,19 @@ function wireMethods() {
   const find=(q)=>main.querySelector(q);
   find("[data-method-chapter]").onchange=e=>{methodsChapter=e.target.value;route();main.querySelector("[data-method-chapter]")?.focus();};
   main.querySelectorAll("[data-read-chapter]").forEach(b=>b.onclick=()=>{methodsChapter=b.dataset.readChapter;route();});
+  clearMethodsPreview();
+  const previewButton=find("[data-method-preview]");
+  if (previewButton) previewButton.onclick=()=>{
+    const container=find("[data-method-pages]");
+    if(container.childElementCount){
+      container.replaceChildren();clearMethodsPreview();previewButton.setAttribute("aria-expanded","false");return;
+    }
+    methodsPreviewUrl=URL.createObjectURL(new Blob([un64(m.previewPdf)],{type:"application/pdf"}));
+    const frame=document.createElement("iframe");frame.title="Working methods document, full page layout";
+    frame.style.cssText="width:100%;height:min(80vh,920px);border:1px solid #c8d2d7";frame.src=methodsPreviewUrl;
+    const link=document.createElement("a");link.href=methodsPreviewUrl;link.download="ClimateCheck Methods.pdf";
+    link.textContent="Download these PDF pages";container.replaceChildren(link,frame);previewButton.setAttribute("aria-expanded","true");
+  };
   find("[data-method-refresh]").onclick=e=>methodsCommand(e.currentTarget,{action:"methods.state"},"Working edition refreshed.");
   find("[data-method-download]").onclick=async e=>{
     const r=await methodsCommand(e.currentTarget,{action:"methods.download"});

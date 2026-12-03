@@ -14,6 +14,8 @@
     <script src="./products.js" defer></script>
     <script src="./review-owner.js" defer></script>
     <script src="./methods.js" defer></script>
+    <script src="./guest.js" defer></script>
+    <script src="./cv.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
   <body>
@@ -25,7 +27,7 @@
             ><i></i><i></i><i></i></span
           ><span>AIW<span class="brand-sub">Observatory</span></span></a
         >
-        <nav aria-label="Workspace">
+        <nav aria-label="Workspace" hidden>
           <div class="nav-title">Workspace</div>
           <a data-nav="overview" href="#overview"
             ><span data-icon="overview"></span>Overview</a
@@ -42,6 +44,7 @@
           <a data-nav="products" href="#products"><span data-icon="climatecheck"></span>Product library</a>
           <a data-nav="reviewers" href="#reviewers"><span data-icon="inbox"></span>External review</a>
           <a data-nav="methods" href="#methods"><span data-icon="academic"></span>Methods document</a>
+          <a data-nav="cv" href="#cv"><span data-icon="academic"></span>Academic CV</a>
           <div class="nav-title">Portfolios</div>
           <a data-nav="climatecheck" href="#climatecheck"
             ><span data-icon="climatecheck"></span>ClimateCheck</a
@@ -75,10 +78,7 @@
         <div class="tile-icon teal" data-icon="key"></div>
         <h2>Unlock workspace</h2>
         <p>
-          On Max’s laptop, double-click
-          <strong>Open AIW Observatory.command</strong> in the
-          <strong>aiw-dashboard</strong> folder to unlock automatically. On
-          another trusted device, choose your key file or paste the key below.
+          On Max’s laptop, open <strong>AIW Observatory</strong> from the Dock. On another trusted device, choose your owner key file or paste your key below.
         </p>
         <label for="key-file">Dashboard key file</label
         ><input type="file" id="key-file" /><label for="key-text"
