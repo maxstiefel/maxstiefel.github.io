@@ -41,7 +41,7 @@ window.ReviewerOwner = (() => {
   }
   function ownButtons(doc) {
     const paper=doc.kind==="manuscript", id=html(doc.id);
-    return '<button type="button" class="secondary" data-review-document="'+id+'">'+html(doc.title)+'</button>'+
+    return discussionLink(doc)+'<button type="button" class="secondary" data-review-document="'+id+'">'+html(doc.title)+'</button>'+
       (paper?' <button type="button" data-prepare-academic="'+id+'">Prepare or manage reviewers</button>':'');
   }
   function ownerDialog(title) {

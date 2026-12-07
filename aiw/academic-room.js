@@ -1,6 +1,14 @@
 "use strict";
 (() => {
   const $=id=>document.getElementById(id);
+  const climate=new URLSearchParams(location.search).get("discussion")==="climatecheck";
+  if(climate){
+    document.querySelector("header").textContent="ClimateCheck Observatory";
+    document.querySelector("aside h2").textContent="Discussion topics";
+    $("title").textContent="Reviewer discussion";
+    $("connection").textContent="Connecting to the discussion…";
+    document.querySelector("#controls .subtle").textContent="Choose a topic to post a comment. Use Reply to respond to a colleague. Include the model version or validation result you are discussing. Max reviews proposed changes.";
+  }
   let params=new URLSearchParams(location.hash.slice(1));
   const initialRoom=params.get("room");
   if(/^[a-f0-9-]{36}$/.test(initialRoom||"")){
@@ -75,7 +83,11 @@
       const diff=node("details",undefined,"diff");diff.append(node("summary","Tracked wording"+(change?.authors?.length?" · "+change.authors.join(", "):"")));
       const before=node("p"),after=node("p");before.append(node("del",el.block.text));after.append(node("ins",current||"[Deleted passage]"));diff.append(before,after);el.notes.append(diff);
     }
-    for(const c of change?.comments||[]){const n=node("div",undefined,"comment");n.append(node("strong",c.name+" "),document.createTextNode(c.text));el.notes.append(n);}
+    for(const c of change?.comments||[]){const n=node("div",undefined,"comment");n.append(node("strong",c.name+" "),document.createTextNode(c.text));if(climate){n.append(btn("Reply",()=>{
+        el.editor.hidden=false;if(!el.note)makeEditor(el);
+        if(!el.note.value)el.note.value="@"+c.name.replace(/ · (reviewer|author)$/,"")+" — ";
+        el.note.focus();
+      }));}el.notes.append(n);}
     el.edit.disabled=!active();if(el.ta&&!el.dirty&&!el.conflict){el.ta.value=current;el.base=change?.version||0;}
   }
   function build(blocks){
@@ -106,7 +118,7 @@
     for(const [id,c] of Object.entries(v.changes||{}))changes.set(id,c);
     if(v.blocks)build(v.blocks);
     else for(const id of (changed?[...cells.keys()]:Object.keys(v.changes||{})))renderCell(id);
-    $("title").textContent=v.title;document.title=v.title+" · Academic Observatory";
+    $("title").textContent=v.title;document.title=v.title+(climate?" · ClimateCheck Observatory":" · Academic Observatory");
     $("connection").textContent=v.notice||({draft:"Private working draft · only the owner has access",open:"Live shared review · changes synchronize across devices",closed:"Review closed · the author is evaluating the returned changes",released:"Review completed",draining:"The AIW is finishing its current turn before review",source_changed:"The working source changed · contact the author"}[state]||"Connected");
   }
   let syncTimer, idleReads=0;

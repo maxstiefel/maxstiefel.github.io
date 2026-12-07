@@ -90,6 +90,7 @@ function guestRoute(g,id,tab) {
       try{await navigator.clipboard.writeText(value);announce("Feedback key copied.");}
       catch{window.prompt("Copy your ClimateCheck feedback key",value);}
     };
+    if(g==="methods")actions.innerHTML=discussionLink(doc);
     actions.append(form,copy);main.append(actions);
   }
   if(g==="products")wireProducts(id);

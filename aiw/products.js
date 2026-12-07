@@ -4,8 +4,11 @@ function catalogVersionKind(version) {
   if (version.kind === "served" && version.evidenceLevel === "serving-inventory") return "Documented route";
   return {served:"Served product", development:"In development", inventory:"Inventory record"}[version.kind] || version.status || "Recorded version";
 }
+function discussionLink(doc) {
+  return doc?.discussionUrl ? '<a class="button" href="'+esc(doc.discussionUrl)+'">Open reviewer discussion</a>' : '';
+}
 function guideBriefLinks(model) {
-  return (data.productCatalog?.products||[]).filter(p=>p.developmentIds?.includes(model.id)).map(product=>{
+  return discussionLink(data.reviewDocuments?.find(d=>d.id==='model/'+model.id))+(data.productCatalog?.products||[]).filter(p=>p.developmentIds?.includes(model.id)).map(product=>{
     const version=product.versions.find(v=>v.modelId===model.id && v.pdf);
     const reader=version ? '<a class="button primary" href="'+href('products',product.id,version.id,'brief')+'">View development brief</a>' : '';
     return '<div class="brief-actions model-brief-links">'+reader+'<a href="'+href('products',product.id)+'">Compare '+esc(product.name)+' versions</a></div>';
