@@ -25,6 +25,27 @@ window.ReviewerOwner = (() => {
   async function request(packet) {
     if (!context || !context.key) throw Error("Unlock the Observatory to manage reviews.");
     const {crypt,decrypt,key}=context;
+    if(packet.action?.startsWith("feedback.")&&!["localhost","127.0.0.1"].includes(location.hostname)){
+      const doc=context.docs.find(d=>d.id===packet.document);
+      const link=doc?.authorUrl||doc?.discussionUrl;
+      if(!link)throw Error("Refresh the owner workspace to load this document’s live review link.");
+      const params=new URLSearchParams(new URL(link).hash.slice(1));
+      const room=params.get("room"),nonce=crypto.randomUUID();
+      if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(room||"")||(packet.room&&packet.room!==room)){
+        throw Error("The review edition changed. Refresh the owner workspace.");
+      }
+      const box=await crypt(key,{...packet,room,nonce,issued:Math.floor(Date.now()/1000)},"moderation-command");
+      const reply=await ReviewGateway(params)(async gateway=>{
+        const r=await fetch(gateway+"/v1/feedback/"+room,{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(box),credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(15000)});
+        if(!r.ok)throw Error("The feedback service is unavailable. Check that the Observatory host is online.");
+        const value=await decrypt(key,await r.json(),"moderation-result");
+        if(value.nonce!==nonce)throw Error("The feedback response did not match this request.");
+        return value.result;
+      });
+      if(reply.error)throw Error(reply.error);
+      return reply;
+    }
     let response;
     try {
       response = await fetch("http://127.0.0.1:48762/review", {
@@ -32,7 +53,7 @@ window.ReviewerOwner = (() => {
         body:JSON.stringify(await crypt(key,packet,"review-command")),signal:AbortSignal.timeout(65000)
       });
     } catch {
-      throw Error("Open the Observatory on Max’s laptop to import feedback or record a decision.");
+      throw Error("Open the Observatory on Max’s laptop to manage shared feedback.");
     }
     if (!response.ok) throw Error("The local review service could not read this request.");
     const result=await decrypt(key,await response.json(),"review-result");
@@ -42,29 +63,88 @@ window.ReviewerOwner = (() => {
   function ownButtons(doc) {
     const paper=doc.kind==="manuscript", id=html(doc.id);
     return discussionLink(doc)+'<button type="button" class="secondary" data-review-document="'+id+'">'+html(doc.title)+'</button>'+
-      (paper?' <button type="button" data-prepare-academic="'+id+'">Prepare or manage reviewers</button>':'');
+      (paper?' <button type="button" data-prepare-academic="'+id+'">Prepare or manage reviewers</button>':'')+
+      ' <button type="button" data-manage-feedback="'+id+'">Manage feedback</button>';
   }
-  function ownerDialog(title) {
-    document.getElementById("academic-owner-dialog")?.close();
-    const dlg=node("dialog");dlg.id="academic-owner-dialog";dlg.setAttribute("aria-label",title);
+  function ownerDialog(title,id="academic-owner-dialog") {
+    document.getElementById(id)?.close();
+    const dlg=node("dialog");dlg.id=id;dlg.setAttribute("aria-label",title);
     dlg.style.cssText="box-sizing:border-box;width:min(1100px,96vw);max-width:96vw;max-height:94vh;background:#fff;color:#193638;border:1px solid #93aca4;border-radius:10px;padding:clamp(10px,2vw,22px);overflow:auto";
     const head=node("div");head.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:.6rem";
     head.append(node("strong",title),button("Close",()=>dlg.close()));dlg.append(head);document.body.append(dlg);
     dlg.addEventListener("close",()=>dlg.remove(),{once:true});dlg.showModal();return dlg;
   }
+  async function changeFeedback(doc,command) {
+    const clear=command.action==="feedback.clear";
+    const dlg=ownerDialog(clear?"Clear all comments and edits?":"Delete this comment?","confirm-feedback-dialog");
+    dlg.style.maxWidth="32rem";
+    dlg.append(node("p",clear
+      ?"Clear the shared feedback for “"+doc.title+"”? Everyone viewing this edition will see the original review text. This cannot be undone."
+      :"Delete this comment for everyone viewing “"+doc.title+"”? Any replies will stay in the discussion."));
+    const cancel=button("Cancel",()=>dlg.close("cancel"));
+    const confirm=button(clear?"Clear all comments and edits":"Delete comment",()=>dlg.close("confirm"));
+    dlg.append(cancel,confirm);cancel.focus();
+    const confirmed=await new Promise(resolve=>dlg.addEventListener("close",()=>resolve(dlg.returnValue==="confirm"),{once:true}));
+    if(!confirmed)return null;
+    return request({...command,document:doc.id});
+  }
+  async function manageFeedback(doc) {
+    const dlg=ownerDialog("Manage shared feedback","manage-feedback-dialog");
+    const status=node("p","Loading feedback…","muted");status.setAttribute("role","status");
+    const content=node("section");
+    dlg.append(node("h2",doc.title),status,content);
+    let busy=false;
+    async function load(action,snapshot,detail={}) {
+      if(busy)return;busy=true;
+      for(const b of content.querySelectorAll("button"))b.disabled=true;
+      try {
+        const data=action?await changeFeedback(doc,{action,room:snapshot.room,serial:snapshot.serial,...detail}):
+          await request({action:"feedback.list",document:doc.id});
+        if(!data||!dlg.open)return;
+        content.replaceChildren();
+        const count=data.passages.reduce((sum,p)=>sum+p.comments.length,0);
+        const edits=data.passages.filter(p=>p.edited).length;
+        status.textContent=count+" "+(count===1?"comment":"comments")+" · "+edits+" "+(edits===1?"edited passage":"edited passages");
+        if(count||edits)content.append(button("Clear all comments and edits",()=>load("feedback.clear",data)));
+        content.append(button("Refresh feedback",()=>load()));
+        for(const p of data.passages){
+          const section=node("section");section.style.cssText="margin:1rem 0;border-top:1px solid #cbdacf;overflow-wrap:anywhere";
+          section.append(node("blockquote",p.passage));
+          if(p.edited)section.append(node("small","Contains suggested wording"));
+          for(const comment of p.comments){
+            const item=node("article");item.append(node("strong",comment.name),node("p",comment.text),
+              button("Delete comment",()=>load("feedback.delete",data,{block:p.block,comment:comment.id})));
+            section.append(item);
+          }
+          content.append(section);
+        }
+      }catch(e){status.textContent=e.message;if(!content.children.length)content.append(button("Try again",()=>load()));}
+      finally{busy=false;for(const b of content.querySelectorAll("button"))b.disabled=false;}
+    }
+    await load();
+    dlg.addEventListener("close",refreshDirectory,{once:true});
+  }
   function liveReader(doc) {
     const dlg=ownerDialog("Working manuscript"),frame=node("iframe");
+    dlg.style.width="min(1600px,96vw)";
     frame.title=doc.title;frame.referrerPolicy="no-referrer";
     frame.style.cssText="width:100%;height:78vh;border:0;margin-top:.6rem;background:#f8f7f2";
+    dlg.firstElementChild.insertBefore(button("Manage feedback",()=>manageFeedback(doc)),dlg.firstElementChild.lastElementChild);
     let port;
     function connect(e){
       if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=="academic-observatory-owner"||!e.ports[0])return;
       port=e.ports[0];port.onmessage=async m=>{
         const {id,body}=m.data||{};
-        if(!id||!["read","change"].includes(body?.op))return;
-        try{port.postMessage({id,data:await request({action:"live.read",document:doc.id,body})});}
+        if(!id||!["read","change","feedback.clear","feedback.delete"].includes(body?.op))return;
+        try{
+          if(body.op.startsWith("feedback.")){
+            const result=await changeFeedback(doc,{action:body.op,room:body.room,serial:body.serial,comment:body.comment,block:body.block});
+            port.postMessage({id,data:result?{saved:true}:null});
+          }else port.postMessage({id,data:await request({action:"live.read",document:doc.id,body})});
+        }
         catch(err){port.postMessage({id,error:err.message});}
       };
+      if(context?.key)port.postMessage({type:"feedback-owner-ready"});
     }
     window.addEventListener("message",connect);dlg.addEventListener("close",()=>{window.removeEventListener("message",connect);port?.close();});
     // Keep the verified local/deployed reader origin and use only the article-bound fragment.
@@ -72,13 +152,13 @@ window.ReviewerOwner = (() => {
     if(doc.authorUrl){
       try{const u=new URL(doc.authorUrl);if(u.origin==="https://maxstiefel.github.io"&&u.pathname==="/aiw/academic-room.html"&&new URLSearchParams(u.hash.slice(1)).get("access")==="author")fragment=u.hash;}catch{}
     }
-    frame.src="./academic-room.html"+(fragment||"#owner");dlg.append(frame);
+    frame.src="./academic-room.html"+(fragment?"?owner-tools=1"+fragment:"#owner");dlg.append(frame);
     // Resolve a just-released review locally while an older encrypted snapshot is still cached.
     if(fragment)request({action:"live.editor",document:doc.id}).then(fresh=>{
       if(!dlg.open||!fresh.authorUrl)return;
       const u=new URL(fresh.authorUrl),newRoom=new URLSearchParams(u.hash.slice(1)).get("room"),oldRoom=new URLSearchParams(fragment.slice(1)).get("room");
       if(newRoom!==oldRoom&&u.origin==="https://maxstiefel.github.io"&&u.pathname==="/aiw/academic-room.html"){
-        doc.authorUrl=fresh.authorUrl;frame.src="./academic-room.html"+u.hash;
+        doc.authorUrl=fresh.authorUrl;frame.src="./academic-room.html?owner-tools=1"+u.hash;
       }
     }).catch(()=>{});
   }
@@ -108,8 +188,9 @@ window.ReviewerOwner = (() => {
       if(["draining","open","source_changed"].includes(r.state))main.append(button("Close reviewer editing and collect changes",()=>action("close")));
       if(r.state==="closed"){
         const items=r.submission?.items||[];main.append(node("h3","Incorporate returned feedback"));
-        if(!items.length)main.append(node("p","No changes or comments were submitted."));
+        if(!items.some(i=>i.status!=="removed"))main.append(node("p","No changes or comments to review."));
         items.forEach((item,index)=>{
+          if(item.status==="removed")return;
           const row=node("article");row.style.cssText="padding:1em 0;border-top:1px solid #d8e2df;overflow-wrap:anywhere";
           row.append(node("strong",labels[item.status]||item.status));const before=node("p");
           if(item.after!=null){before.append(node("del",item.before));const next=node("p");next.append(node("ins",item.after||"[Delete passage]"));row.append(before,next);}
@@ -121,7 +202,7 @@ window.ReviewerOwner = (() => {
           main.append(row);
         });
         const restart=button(r.pauseProject?"Release review hold and restart project":"Finish review",()=>action("restart"));
-        restart.disabled=items.some(i=>!["applied","rejected"].includes(i.status));main.append(restart);
+        restart.disabled=items.some(i=>!["applied","rejected","removed"].includes(i.status));main.append(restart);
       }
       if(r.state!=="released")main.append(button("Refresh review status",()=>action("state")));
     }
@@ -241,6 +322,7 @@ window.ReviewerOwner = (() => {
       for (const r of records) {
         const group=node("section");group.append(node("h4",r.reviewer+" · "+new Date(r.received).toLocaleDateString()));
         for (const [index,item] of r.items.entries()) {
+          if(item.status==="removed")continue;
           const row=node("article");row.style.cssText="border-top:1px solid #cad6d4;padding:1em 0;overflow-wrap:anywhere";
           row.append(node("strong",labels[item.status]||item.status));
           if(item.after!==null) {
@@ -269,8 +351,9 @@ window.ReviewerOwner = (() => {
     context=options;
     if(listener)return;listener=true;
     document.addEventListener("click",e=>{
-      const b=e.target.closest("[data-review-document],[data-prepare-academic]"); if(!b)return;
-      const doc=context.docs.find(d=>d.id===(b.dataset.reviewDocument||b.dataset.prepareAcademic));
+      const b=e.target.closest("[data-review-document],[data-prepare-academic],[data-manage-feedback]"); if(!b)return;
+      const doc=context.docs.find(d=>d.id===(b.dataset.reviewDocument||b.dataset.prepareAcademic||b.dataset.manageFeedback));
+      if(b.dataset.manageFeedback && doc && context.key){manageFeedback(doc);return;}
       if(doc?.kind==="manuscript"){
         if(b.dataset.prepareAcademic)managePaper(doc);else liveReader(doc);
         return;

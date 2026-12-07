@@ -3,11 +3,15 @@
   const $=id=>document.getElementById(id);
   const climate=new URLSearchParams(location.search).get("discussion")==="climatecheck";
   if(climate){
-    document.querySelector("header").textContent="ClimateCheck Observatory";
+    const header=document.querySelector("body>header"),logo=document.createElement("img");
+    logo.src="./climatecheck-review-logo.svg";logo.alt="ClimateCheck";
+    const icon=document.createElement("link");icon.rel="icon";icon.href="./climatecheck-192.png";document.head.append(icon);
+    header.replaceChildren(logo,document.createTextNode("Observatory"));
+    document.querySelector("main").classList.add("discussion");
     document.querySelector("aside h2").textContent="Discussion topics";
     $("title").textContent="Reviewer discussion";
     $("connection").textContent="Connecting to the discussion…";
-    document.querySelector("#controls .subtle").textContent="Choose a topic to post a comment. Use Reply to respond to a colleague. Include the model version or validation result you are discussing. Max reviews proposed changes.";
+    document.querySelector("#controls .subtle").textContent="Choose a topic to comment or reply. Include the model version or validation result you are discussing. During testing, feedback stays in this discussion.";
   }
   let params=new URLSearchParams(location.hash.slice(1));
   const initialRoom=params.get("room");
@@ -31,9 +35,12 @@
   const queue=new Map(), room=params.get("room"),locator=params.get("locator");
   function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
   function btn(label,fn){const b=node("button",label);b.type="button";b.onclick=fn;return b;}
-  function status(text){$("status").textContent=text;}
+  function status(text){
+    $("status").textContent=text;
+    if($("mobile-feedback").open)$("mobile-feedback").querySelector(".drawer-status").textContent=text;
+  }
   function command(body){
-    if(!owner)return remote(body);
+    if(!owner&&!body.op.startsWith("feedback."))return remote(body);
     if(!port)return Promise.reject(Error("Open the manuscript from the owner’s dashboard."));
     const id=crypto.randomUUID();
     return new Promise((resolve,reject)=>{
@@ -42,11 +49,25 @@
     });
   }
   function active(){return state==="open"||((owner||author)&&state==="draft");}
+  let displayedRoom,moderationAvailable=false;
+  async function moderate(op,extra={}){
+    try{
+      const result=await command({op,room:displayedRoom,serial,...extra});
+      if(result){apply(await command({op:"read"}));status(op==="feedback.clear"?"Shared comments and edits cleared.":"Comment deleted.");}
+    }catch(e){status(e.message);void sync();}
+  }
+  function enableModeration(){
+    if(moderationAvailable)return;
+    moderationAvailable=true;
+    const clear=btn("Clear all comments and edits",()=>moderate("feedback.clear"));
+    $("controls").querySelector(".toolbar").append(clear);
+    for(const id of cells.keys())renderCell(id);
+  }
   let tracked=true;
   function redline(display,before,after,citations){
     // Keep the underlying citation intact when neighboring wording changes.
     const words=s=>s.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu)||[];
-    const tokens=s=>{
+    const proseTokens=s=>{
       const result=[];
       let pos=0;
       while(pos<s.length){
@@ -60,6 +81,13 @@
         result.push(...words(s.slice(pos,first)),token);pos=first+token.length;
       }
       return result;
+    };
+    const tokens=s=>{
+      const result=[];let pos=0;
+      for(const formula of ReviewMath.formulas(s)){
+        result.push(...proseTokens(s.slice(pos,formula.start)),formula.raw);pos=formula.end;
+      }
+      return result.concat(proseTokens(s.slice(pos)));
     };
     const a=tokens(before),b=tokens(after);let left=0,right=0;
     while(left<a.length&&left<b.length&&a[left]===b[left])left++;
@@ -94,6 +122,89 @@
     const passage=$("passage-"+id);
     if(passage){passage.focus({preventScroll:true});passage.scrollIntoView({block:"center"});}
   }
+  const rail=$("margin-threads"), drawer=$("mobile-feedback");
+  const narrow=matchMedia("(max-width:52rem)");
+  let drawerCell, marginFrame=0;
+  function positionMargin(){
+    marginFrame=0;
+    if(narrow.matches||climate)return;
+    const origin=rail.getBoundingClientRect().top, positions=[];
+    let end=0;
+    for(const el of cells.values()){
+      if(!el.thread||el.thread.hidden||el.thread.parentNode!==rail)continue;
+      const top=Math.max(end,Math.round(el.wrap.getBoundingClientRect().top-origin));
+      positions.push([el.thread,top]);end=top+el.thread.offsetHeight+12;
+    }
+    for(const [thread,top] of positions)thread.style.top=top+"px";
+    rail.style.height=end+"px";
+  }
+  function scheduleMargin(){
+    if(!climate&&!narrow.matches&&!marginFrame)marginFrame=requestAnimationFrame(positionMargin);
+  }
+  const sizes=new ResizeObserver(scheduleMargin);
+  if(!climate)sizes.observe($("paper"));
+  function updateThread(el){
+    if(!el?.thread)return;
+    const hidden=!el.notes.childElementCount&&(el.editor.hidden||!el.thread.contains(el.editor));
+    if(el.thread.hidden!==hidden){
+      el.thread.hidden=hidden;
+      if(!hidden)sizes.observe(el.thread);
+      else{sizes.unobserve(el.thread);if(drawer.open&&drawerCell===el)drawer.close();}
+    }
+    el.addNote.hidden=!active()||!el.editor.hidden;
+    scheduleMargin();
+  }
+  function returnFromDrawer(){
+    if(drawerCell){
+      rail.append(drawerCell.thread);
+      drawerCell=null;
+      scheduleMargin();
+    }
+  }
+  drawer.addEventListener("close",returnFromDrawer);
+  $("close-feedback").onclick=()=>drawer.close();
+  $("drawer-name").oninput=()=>{
+    $("name").value=$("drawer-name").value;
+    $("name").dispatchEvent(new Event("input"));
+  };
+  const editorVisibility=new MutationObserver(records=>{
+    for(const record of records){
+      if(record.target.classList.contains("editor"))updateThread(cells.get(record.target.dataset.block));
+    }
+  });
+  if(!climate)for(const root of [rail,drawer,$("paper")]){
+    editorVisibility.observe(root,{subtree:true,attributes:true,attributeFilter:["hidden"]});
+  }
+  function revealThread(el,compose=false){
+    if(!el.thread)return;
+    if(el.editor.parentNode!==el.thread)el.thread.append(el.editor);
+    updateThread(el);
+    if(narrow.matches){
+      if(drawerCell!==el){
+        returnFromDrawer();drawerCell=el;
+        $("mobile-thread").append(el.thread);
+        drawer.querySelector(".drawer-status").textContent="";
+      }
+      if(!drawer.open){
+        $("drawer-name-label").hidden=Boolean($("name").value.trim());
+        $("drawer-name").value=$("name").value;
+        drawer.showModal();
+      }
+    }else{
+      positionMargin();
+      if(!compose)el.thread.scrollIntoView({block:"nearest"});
+    }
+    if(!compose)el.source.focus({preventScroll:true});
+  }
+  narrow.addEventListener("change",()=>{
+    if(!narrow.matches){
+      if(drawer.open)drawer.close();
+      for(const el of cells.values()){
+        if(el.thread&&el.editor.parentNode===el.wrap){el.thread.append(el.editor);updateThread(el);}
+      }
+      scheduleMargin();
+    }
+  });
   function updateActivity(){
     const entries=[...changes].filter(([id,c])=>cells.has(id)&&(c.before!==c.text||c.comments?.length));
     const list=$("activity-links");list.replaceChildren();$("activity").hidden=!entries.length;
@@ -102,7 +213,9 @@
       const text=cells.get(id).block.text,summary=[];
       if(c.text!==c.before)summary.push("suggested wording");
       if(c.comments?.length)summary.push(c.comments.length+" comment"+(c.comments.length===1?"":"s"));
-      list.append(btn(text.slice(0,80)+(text.length>80?"…":"")+" · "+summary.join(", "),()=>jump(id)));
+      list.append(btn(text.slice(0,80)+(text.length>80?"…":"")+" · "+summary.join(", "),()=>{
+        jump(id);if(!climate)revealThread(cells.get(id));
+      }));
     }
   }
   function showOverview(overview){
@@ -114,7 +227,7 @@
       if(!items.length){box.append(node("p","This edition does not identify "+({findings:"a specific finding",limitations:"a specific limitation",remaining:"a specific next step"}[key])+".","empty"));continue;}
       const list=node("ul");
       for(const item of items){
-        const li=node("li",item.text+" ");
+        const li=node("li");li.append(citedText(cells.get(item.block)?.block||{},item.text)," ");
         if(cells.has(item.block)){
           const link=node("a","Read passage");link.href="#passage-"+item.block;
           link.onclick=e=>{e.preventDefault();jump(item.block);};
@@ -125,7 +238,7 @@
       box.append(list);
     }
   }
-  function citedText(b,text,refLinks=true) {
+  function citationsOnly(b,text,refLinks) {
     const output=document.createDocumentFragment(), citations=(b.citations||[]).filter(c=>c.raw&&c.label);
     let pos=0;
     while(pos<text.length){
@@ -153,6 +266,19 @@
     }
     return output;
   }
+  function citedText(b,text,refLinks=true) {
+    const output=document.createDocumentFragment();
+    if(climate)return citationsOnly(b,text,refLinks);
+    let pos=0;
+    for(const formula of ReviewMath.formulas(text)){
+      output.append(citationsOnly(b,text.slice(pos,formula.start),refLinks));
+      // The editable surface exposes the exact equation source for revision.
+      output.append(refLinks?ReviewMath.element(formula):formula.raw);
+      pos=formula.end;
+    }
+    output.append(citationsOnly(b,text.slice(pos),refLinks));
+    return output;
+  }
   function showText(el,current){
     const b=el.block, edited=b.text!==current;
     if(edited&&tracked&&!climate){
@@ -167,7 +293,8 @@
     el.lastTracked=tracked;el.lastText=current;
   }
   function enlargeFigure(image,button){
-    const dialog=node("dialog",undefined,"figure-reader"),caption=node("p",image.alt);
+    const dialog=node("dialog",undefined,"figure-reader"),caption=node("p");
+    caption.append(citedText({},image.alt));
     dialog.setAttribute("aria-label",image.alt);
     const close=btn("Close figure",()=>dialog.close());
     const large=image.cloneNode();large.loading="eager";
@@ -182,12 +309,12 @@
       const fig=node("figure",undefined,"figure"),image=node("img");
       image.alt=item.caption||"Manuscript figure";image.loading="lazy";image.decoding="async";image.src=item.dataUrl;
       const open=btn("",()=>enlargeFigure(image,open));open.className="figure-open";open.setAttribute("aria-label","Enlarge "+image.alt);open.append(image);
-      fig.append(open);if(item.caption)fig.append(node("figcaption",item.caption));out.append(fig);
+      fig.append(open);if(item.caption){const caption=node("figcaption");caption.append(citedText(b,item.caption));fig.append(caption);}out.append(fig);
     }
     for(const t of b.tables||[]){
       if(!t.rows?.length)continue;
       const scroll=node("div",undefined,"table-scroll"),table=node("table",undefined,"article-table"),head=table.createTHead(),body=table.createTBody();
-      if(t.caption)table.createCaption().textContent=t.caption;
+      if(t.caption)table.createCaption().append(citedText(b,t.caption));
       t.rows.forEach((row,i)=>{const tr=(i?body:head).insertRow();row.forEach(value=>{
         const cell=node(i?"td":"th");cell.append(citedText(b,String(value??"")));if(!i)cell.scope="col";tr.append(cell);
       });});scroll.append(table);out.append(scroll);
@@ -237,9 +364,18 @@
     const region=[cell?.display,cell?.rich].find(r=>r?.contains(start));
     if(!region)return null;
     const cut=range.cloneRange();
-    if(!region.contains(range.endContainer))cut.setEnd(region,region.childNodes.length);
-    const quote=cut.toString().trim().slice(0,300);
-    return quote?{cell,quote,range:cut,truncated:quote!==range.toString().trim()}:null;
+    const crossesPassage=!region.contains(range.endContainer);
+    if(crossesPassage)cut.setEnd(region,region.childNodes.length);
+    // A selected fraction, subscript, or matrix cell refers to the same
+    // equation in Markdown regardless of the browser's MathML text order.
+    const equationAt=n=>(n.nodeType===Node.ELEMENT_NODE?n:n.parentElement)?.closest(".review-math");
+    const first=equationAt(cut.startContainer),last=equationAt(cut.endContainer);
+    if(first)cut.setStartBefore(first);
+    if(last)cut.setEndAfter(last);
+    const fragment=cut.cloneContents();
+    fragment.querySelectorAll(".review-math").forEach(n=>n.replaceWith(n.dataset.source));
+    const full=fragment.textContent.trim(),quote=full.slice(0,300);
+    return quote?{cell,quote,range:cut,truncated:crossesPassage||quote.length<full.length}:null;
   }
   let selectionAnchor;
   const bubble=$("selection-action");
@@ -268,12 +404,19 @@
     el.editor.hidden=false;
     if(el.wording)el.wording.hidden=mode!=="edit"&&!el.dirty&&!el.conflict;
     el.commentForm.hidden=mode==="edit";
-    if(mode==="edit"){el.beginEdit();return;}
     const selected=anchor||selectedPassage();
+    if(!climate){
+      if(mode==="edit"&&narrow.matches){
+        if(el.editor.parentNode!==el.wrap)el.wrap.append(el.editor);
+        updateThread(el);
+      }else revealThread(el,true);
+    }
+    if(mode==="edit"){el.beginEdit();return;}
     if(!el.note.value.trim()){
       el.replyTo=thread?.id||"";
       el.quote=!thread&&selected?.cell===el?selected.quote:"";
-      el.context.textContent=thread?"Replying to "+thread.name:el.quote?'“'+el.quote+'”':"Comment on this passage";
+      if(el.quote&&!thread)el.context.replaceChildren("“",citedText(el.block,el.quote),"”");
+      else el.context.textContent=thread?"Replying to "+thread.name:"Comment on this passage";
       if(!thread&&selected?.truncated)el.context.append(node("small"," Anchored to the opening passage."));
       if(thread&&!thread.id)el.note.value="@"+thread.name+" ";
     }
@@ -288,16 +431,25 @@
     if(el.editing||!comments.some(c=>c.quote))return;
     for(const area of [el.display,el.rich]){
       if(area.hidden)continue;
-      const walker=document.createTreeWalker(area,NodeFilter.SHOW_TEXT),parts=[];let n,content="";
+      const walker=document.createTreeWalker(area,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+        acceptNode(n){
+          const el=n.nodeType===Node.ELEMENT_NODE?n:n.parentElement;
+          if(el.closest("del")||el.parentElement?.closest(".review-math"))return NodeFilter.FILTER_REJECT;
+          if(n.nodeType===Node.TEXT_NODE&&el.closest(".review-math"))return NodeFilter.FILTER_REJECT;
+          return n.nodeType===Node.TEXT_NODE||el.classList.contains("review-math")?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
+        }
+      }),parts=[];let n,content="";
       while((n=walker.nextNode())){
-        if(n.parentElement.closest("del"))continue;
-        const start=content.length;content+=n.data;parts.push({node:n,start,end:content.length});
+        const start=content.length;content+=n.nodeType===Node.TEXT_NODE?n.data:n.dataset.source;
+        parts.push({node:n,start,end:content.length});
       }
       for(const quote of new Set(comments.map(c=>c.quote).filter(Boolean))){
         const at=content.indexOf(quote);if(at<0||at!==content.lastIndexOf(quote))continue;
         const first=parts.find(p=>p.end>at),last=parts.find(p=>p.end>=at+quote.length);
         if(!first||!last)continue;
-        const range=new Range();range.setStart(first.node,at-first.start);range.setEnd(last.node,at+quote.length-last.start);
+        const range=new Range();
+        if(first.node.nodeType===Node.TEXT_NODE)range.setStart(first.node,at-first.start);else range.setStartBefore(first.node);
+        if(last.node.nodeType===Node.TEXT_NODE)range.setEnd(last.node,at+quote.length-last.start);else range.setEndAfter(last.node);
         highlights.add(range);el.ranges.push(range);
       }
     }
@@ -313,9 +465,10 @@
       const n=node("div",undefined,thread?"comment reply":"comment"),by=node("div",undefined,"byline");
       by.append(node("strong",c.name));const date=new Date(c.at);
       if(!Number.isNaN(date.valueOf())){const stamp=node("time",date.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}));stamp.dateTime=c.at;by.append(stamp);}
-      n.append(by);if(c.quote)n.append(node("blockquote",c.quote));
+      n.append(by);if(c.quote){const excerpt=node("blockquote");excerpt.append(citedText(el.block,c.quote));n.append(excerpt);}
       n.append(node("p",c.text));
       if(active())n.append(btn("Reply",()=>openEditor(el,"comment",thread||c)));
+      if(moderationAvailable)n.append(btn("Delete",()=>moderate("feedback.delete",{block:id,comment:c.id})));
       el.notes.append(n);
     }
     const replies=new Map();
@@ -324,21 +477,30 @@
     highlightQuotes(el,comments);
     if(!climate){
       el.comment.textContent=comments.length?String(comments.length):"+";
-      el.comment.title=comments.length?"Discuss this passage ("+comments.length+" comments)":"Comment on this passage";
+      el.comment.title=comments.length?"Open "+comments.length+" comment"+(comments.length===1?"":"s")+" on this passage":"Comment on this passage";
+      el.comment.setAttribute("aria-label",el.comment.title);
+      updateThread(el);
     }
     el.wrap.classList.toggle("has-feedback",edited||comments.length>0);
-    el.comment.disabled=!active();if(el.block.editable)el.display.setAttribute("aria-readonly",String(!active()));
+    el.comment.disabled=!active()&&(climate||(!edited&&!comments.length));if(el.block.editable)el.display.setAttribute("aria-readonly",String(!active()));
     if(el.editing&&!active())el.display.contentEditable="false";
   }
   function build(blocks,append=false){
-    if(!append){highlights?.clear();$("paper").replaceChildren();$("sections").replaceChildren();cells.clear();}
+    if(!append){
+      if(drawer.open){drawer.close();returnFromDrawer();}
+      for(const el of cells.values())if(el.thread)sizes.unobserve(el.thread);
+      highlights?.clear();rail.replaceChildren();$("paper").replaceChildren();$("sections").replaceChildren();cells.clear();
+    }
     $("paper").classList.toggle("topics",climate);
     for(const b of blocks){
       if(append&&cells.has(b.id)){renderCell(b.id);continue;}
       const wrap=node("section",undefined,"passage"),display=node(b.kind==="heading"?"h2":"p",undefined,b.kind==="heading"?"":"bodytext"),rich=node("div"),notes=node("div"),editor=node("div",undefined,"editor"),tools=node("div",undefined,"tools");
       wrap.id="passage-"+b.id;wrap.tabIndex=-1;editor.hidden=true;
       const el={block:b,wrap,display,rich,notes,editor};
-      el.comment=btn(climate?"Comment":"+",()=>openEditor(el,"comment"));
+      el.comment=btn(climate?"Comment":"+",()=>{
+        if(!climate&&el.notes.childElementCount)revealThread(el);
+        else openEditor(el,"comment");
+      });
       el.comment.setAttribute("aria-label","Comment on this passage");el.comment.title="Comment on this passage";
       el.comment.onmousedown=e=>e.preventDefault();
       if(b.editable&&!climate){
@@ -350,18 +512,34 @@
           if(!el.editing&&e.key==="Enter"){e.preventDefault();openEditor(el,"edit");}
         });
       }
-      tools.append(el.comment);wrap.append(display,rich,tools,editor,notes);$("paper").append(wrap);cells.set(b.id,el);
+      tools.append(el.comment);wrap.append(display,rich,tools);
+      if(climate)wrap.append(editor,notes);
+      else{
+        editor.dataset.block=b.id;
+        const number=cells.size+1,thread=node("section",undefined,"margin-thread");
+        thread.id="thread-"+b.id;thread.hidden=true;thread.setAttribute("aria-label","Feedback for passage "+number);
+        el.thread=thread;el.comment.setAttribute("aria-controls",thread.id);
+        el.source=btn("Passage "+number,()=>{
+          if(drawer.open)drawer.close();jump(b.id);
+        });
+        el.source.className="source-location";el.source.title="Go to this passage";el.source.setAttribute("aria-label","Go to passage "+number);
+        el.addNote=btn("Add comment",()=>openEditor(el,"comment"));
+        const head=node("div",undefined,"thread-heading");head.append(el.source,el.addNote);
+        thread.append(head,notes,editor);rail.append(thread);
+      }
+      $("paper").append(wrap);cells.set(b.id,el);
       if(b.kind==="heading"||b.references?.length){
-        const a=btn(b.references?.length?"References":b.text,()=>jump(b.id));$("sections").append(a);
+        const a=btn(b.references?.length?"References":b.text,()=>jump(b.id));el.sectionLink=a;$("sections").append(a);
       }
       richContent(el);renderCell(b.id);
     }
-    $("paper").hidden=false;$("controls").hidden=false;$("mode").hidden=climate;
+    $("paper").hidden=false;$("controls").hidden=false;$("mode").hidden=climate;scheduleMargin();
   }
   $("mode").onclick=()=>{tracked=!tracked;$("mode").setAttribute("aria-pressed",String(tracked));for(const id of cells.keys())renderCell(id);};
   function apply(v){
     if(!v||typeof v.serial!=="number")return;
     if(v.serial<serial && !(v.blocks&&version!==v.revision))return;
+    displayedRoom=v.id;
     const changed=state!==v.state;state=v.state;
     const revisionChanged=version!==v.revision;
     if(revisionChanged&&version&&[...cells.values()].some(el=>el.dirty||el.note?.value)){
@@ -371,7 +549,13 @@
     version=v.revision;serial=v.serial;
     if(v.blocks)changes.clear();
     for(const [id,c] of Object.entries(v.changes||{}))changes.set(id,c);
-    if(v.blocks){build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);}
+    if(v.blocks){
+      const present=new Set(v.blocks.map(b=>b.id));
+      if(climate)for(const [id,el] of cells){
+        if(!present.has(id)){el.wrap.remove();el.sectionLink?.remove();cells.delete(id);}
+      }
+      build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);
+    }
     else for(const id of (changed?[...cells.keys()]:Object.keys(v.changes||{})))renderCell(id);
     if(v.blocks||v.changes)updateActivity();
     $("title").textContent=v.title;document.title=v.title+(climate?" · ClimateCheck Observatory":" · Academic Observatory");
@@ -411,7 +595,7 @@
       const wording=node("div",undefined,"wording");el.wording=wording;el.editor.append(wording);
       const notice=node("p","","subtle"),shared=node("p","","conflict-preview");
       const retry=btn("Keep my wording",()=>{
-        el.base=changes.get(id)?.version||0;el.conflict=false;retry.hidden=take.hidden=shared.hidden=true;el.pending=null;schedule(0);
+        el.base=changes.get(id)?.version||0;el.editSerial=serial;el.conflict=false;retry.hidden=take.hidden=shared.hidden=true;el.pending=null;schedule(0);
       });
       const take=btn("Use shared wording",()=>{
         el.dirty=false;el.conflict=false;el.pending=null;clearTimeout(timer);retry.hidden=take.hidden=shared.hidden=true;
@@ -431,7 +615,7 @@
         if(el.editing){el.display.focus();return;}
         const offset=currentOffset();
         const current=changes.get(id)?.text??el.block.text;
-        el.editing=true;highlightQuotes(el,[]);el.base=changes.get(id)?.version||0;
+        el.editing=true;highlightQuotes(el,[]);el.base=changes.get(id)?.version||0;el.editSerial=serial;
         el.display.replaceChildren(citedText(el.block,current,false));
         el.display.contentEditable="true";el.display.spellcheck=true;el.display.focus({preventScroll:true});caret(el.display,offset);
         notice.textContent="Suggesting changes · edits save automatically";
@@ -465,18 +649,18 @@
         if(!name){notice.textContent="Enter your display name above to share this edit.";return;}
         const draft=draftText(el.display);
         if(!draft.trim()||draft.length>80000){notice.textContent="A suggestion must have 1 to 80,000 characters.";return;}
-        const sent=el.pending||{op:"change",kind:"edit",name,revision:version,operation:crypto.randomUUID(),block:id,text:draft,base:el.base,since:serial};
+        const sent=el.pending||{op:"change",kind:"edit",name,revision:version,operation:crypto.randomUUID(),block:id,text:draft,base:el.base,since:el.editSerial};
         el.pending=sent;el.saving=true;writes.add(id);notice.textContent="Saving…";
         try{
-          const result=await command(sent);apply(result);el.base=result.changes?.[id]?.version??(sent.base+1);
+          const result=await command(sent);apply(result);el.base=result.changes?.[id]?.version??(sent.base+1);el.editSerial=result.serial;
           el.pending=null;el.dirty=draftText(el.display)!==sent.text;notice.textContent=el.dirty?"Saving newer wording…":"Saved suggestion";
           if(el.dirty)schedule(200);
           else if(document.activeElement!==el.display){el.endEdit();el.wording.hidden=true;if(el.commentForm.hidden)el.editor.hidden=true;}
         }catch(e){
           notice.textContent=e.message||"Waiting to reconnect.";
-          if((e.message||"").includes("Another writer")){
+          if(/Another writer|too old to replay/.test(e.message||"")){
             el.pending=null;el.conflict=true;await sync();
-            notice.textContent="Another writer changed this passage. Your wording is still in the document above.";
+            notice.textContent="The shared review changed while you were editing. Compare the wording before saving.";
             shared.textContent="Shared wording: "+(changes.get(id)?.text??el.block.text);retry.hidden=take.hidden=shared.hidden=false;
           }else if(/limit|markup|content|accepts comments|closed|Invalid|cannot|unavailable in reviewed|source|too old|revision changed/i.test(e.message)&&!e.message.includes("host")){el.pending=null;}
           else schedule(4000);
@@ -490,10 +674,14 @@
     const label=node("label","Comment"),note=node("textarea");note.maxLength=5000;label.append(note);el.note=note;
     let pendingNote;
     const send=btn("Post comment",async()=>{
-      const name=$("name").value.trim();if(!name){status("Enter your display name above to post this comment.");$("name").focus();return;}if(!note.value.trim()){status("Enter a comment.");note.focus();return;}
+      const name=$("name").value.trim();if(!name){
+        status("Enter your display name to post this comment.");
+        if(drawer.open){$("drawer-name-label").hidden=false;$("drawer-name").focus();}else $("name").focus();
+        return;
+      }if(!note.value.trim()){status("Enter a comment.");note.focus();return;}
       if(!pendingNote||pendingNote.text!==note.value||pendingNote.name!==name||pendingNote.quote!==el.quote||pendingNote.replyTo!==el.replyTo)pendingNote={op:"change",kind:"comment",block:id,text:note.value,quote:el.quote,replyTo:el.replyTo,name,revision:version,operation:crypto.randomUUID(),since:serial};
       send.disabled=true;note.readOnly=true;
-      try{apply(await command(pendingNote));pendingNote=null;note.value="";el.quote=el.replyTo="";el.context.textContent="";el.commentForm.hidden=true;if(!el.editing&&!el.dirty)el.editor.hidden=true;el.comment.focus();status("Comment saved.");}catch(e){status(e.message);}
+      try{apply(await command(pendingNote));pendingNote=null;note.value="";el.quote=el.replyTo="";el.context.textContent="";el.commentForm.hidden=true;if(!el.editing&&!el.dirty)el.editor.hidden=true;el.comment.focus();status("Comment saved.");}catch(e){status(e.message);if(/too old to replay/.test(e.message)){pendingNote=null;void sync();}}
       finally{send.disabled=false;note.readOnly=false;}
     });
     controls.append(send);commentForm.append(label,controls);el.editor.append(dismiss);
@@ -501,18 +689,21 @@
   $("name").addEventListener("change",()=>{for(const cell of cells.values())if(cell.dirty)cell.requestSave?.();});
   window.addEventListener("beforeunload",e=>{if(writes.size||[...cells.values()].some(c=>c.dirty||c.note?.value)){e.preventDefault();e.returnValue="";}});
   async function start(){
-    if(owner){
-      if(parent===window)throw Error("Open the working manuscript from the owner dashboard.");
-      const chan=new MessageChannel();port=chan.port1;port.onmessage=e=>{const cb=queue.get(e.data?.id);if(cb){queue.delete(e.data.id);cb(e.data);}};
+    if(owner&&parent===window)throw Error("Open the working manuscript from the owner dashboard.");
+    if(parent!==window&&(owner||(author&&new URLSearchParams(location.search).has("owner-tools")))){
+      const chan=new MessageChannel();port=chan.port1;port.onmessage=e=>{
+        if(e.data?.type==="feedback-owner-ready"){enableModeration();return;}
+        const cb=queue.get(e.data?.id);if(cb){queue.delete(e.data.id);cb(e.data);}
+      };
       parent.postMessage({type:"academic-observatory-owner"} ,location.origin,[chan.port2]);$("name").value="Max";
-    }else{
+    }
+    if(!owner){
       if(!uuid.test(room)||!/^[A-Za-z0-9_-]{43}$/.test(params.get("key")||""))throw Error("Open the article link supplied by the author.");
       remote=ReviewRoomTransport(params);if(author)$("name").value="Max";
     }
     if(!owner&&!author){
-      const nameKey="academic-review-name:"+room;
-      try{$("name").value=sessionStorage.getItem(nameKey)||"";}catch{}
-      $("name").oninput=()=>{try{sessionStorage.setItem(nameKey,$("name").value);}catch{}};
+      const refreshName=ReviewerDisplayName.bind($("name"),"academic-review-name:"+room);
+      window.addEventListener("focus",refreshName);
     }
     document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(syncTimer);else{idleReads=0;sync();}});
     await sync();

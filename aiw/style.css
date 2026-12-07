@@ -168,6 +168,25 @@ aside {
 .brand-icon i:nth-child(3) {
   height: 17px;
 }
+.brand.climate-brand {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+.climate-brand img {
+  display: block;
+  width: min(100%, 175px);
+  height: auto;
+  filter: brightness(0) invert(1);
+}
+.climate-brand .brand-sub {
+  font-size: .82rem;
+  letter-spacing: .065em;
+}
+@media (max-width: 730px) {
+  .brand.climate-brand {display: flex; gap: 10px;}
+  .climate-brand img {width: 116px;}
+}
 aside nav .nav-title {
   font-size: 0.75rem;
   color: #a8c3bc;

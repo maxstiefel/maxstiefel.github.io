@@ -765,7 +765,7 @@ function wireModelAnnotations(group,id,tab,ref) {
     docId="methods";page="methods";title="ClimateCheck methods";edition=data.methods?.filename||data.methods?.original;
   }else return;
   const doc=data.reviewDocuments?.find(row=>row.id===docId);
-  ModelAnnotations.bind({main:scope,doc,route:page,title,edition:(edition||data.generatedAt).slice(0,100),pick:ref==="discuss"});
+  ModelAnnotations.bind({main:scope,doc,route:page,title,edition:(edition||data.generatedAt).slice(0,100),pick:ref==="discuss",owner:!climateGuest});
 }
 function route() {
   ModelAnnotations.clear();
@@ -783,8 +783,12 @@ function route() {
   $("#lock").hidden=$("#refresh").hidden=!data;
   if(window.guestPreviewUrl){URL.revokeObjectURL(window.guestPreviewUrl);window.guestPreviewUrl=null;}
   if(climateGuest){
-    document.querySelector(".brand").innerHTML='<span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>ClimateCheck<span class="brand-sub">Observatory</span></span>';
-    document.querySelector(".brand").href="#climatecheck";
+    const brand=document.querySelector(".brand");
+    if(!brand.classList.contains("climate-brand")){
+      brand.classList.add("climate-brand");
+      brand.innerHTML='<img src="./climatecheck-review-logo.svg" alt="ClimateCheck" width="240" height="30"><span class="brand-sub">Observatory</span>';
+      brand.href="#climatecheck";
+    }
     nav.innerHTML='<div class="nav-title">ClimateCheck</div><a data-nav="climatecheck" href="#climatecheck">Models</a><a data-nav="products" href="#products">Product library</a><a data-nav="methods" href="#methods">Methods document</a>';
     document.querySelector(".rail-end").hidden=true;
     document.querySelector("#unlock-form p").textContent="Use the ClimateCheck access key supplied with your invitation.";

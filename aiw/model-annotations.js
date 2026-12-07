@@ -15,7 +15,7 @@ const ModelAnnotations = (() => {
     return node;
   }
   const compact=s=>(s||"").replace(/\s+/g," ").trim();
-  function bind({main,doc,route,edition,title,pick=false}) {
+  function bind({main,doc,route,edition,title,pick=false,owner=false}) {
     dispose();
     if(!doc?.discussionUrl)return;
     const url=new URL(doc.discussionUrl);
@@ -27,6 +27,10 @@ const ModelAnnotations = (() => {
     const browse=button("Page discussion",()=>open(null));
     const hint=el("span","Or highlight text to comment.");
     bar.append(action,browse,hint);
+    if(owner){
+      const manage=el("button","Manage feedback");manage.type="button";manage.dataset.manageFeedback=doc.id;
+      bar.append(manage);
+    }
     const tabs=main.querySelector(".tabs, .version-choice");
     if(tabs)tabs.after(bar);else (main.querySelector("h1")||main.firstElementChild).after(bar);
     const quick=button("Comment on selection",()=>{if(selectionAnchor)open(selectionAnchor);});
@@ -52,8 +56,8 @@ const ModelAnnotations = (() => {
     const nav=el("a","Open full discussion");nav.href=doc.discussionUrl;
     mode.append(submit,cancelReply);
     form.append(nameLabel,noteLabel,mode);dlg.append(head,context,threads,form,status,nav);
-    const slot="model-reviewer:"+doc.id;
-    try{name.value=sessionStorage.getItem(slot)||"";}catch{}
+    if(owner)name.value="Max Stiefel";
+    const refreshName=owner ? ()=>{} : ReviewerDisplayName.bind(name,"model-reviewer:"+doc.id);
     let armed=false,selectionAnchor=null,chosen=null,reply=null,lastOp=null,serial=-1,revision="",running=false,timer=0,refreshing=false,posted=false;
     let blocks=[],changes={};
     function arm(value) {
@@ -166,6 +170,9 @@ const ModelAnnotations = (() => {
       if(result.blocks){blocks=result.blocks;changes={};}
       const updated=serial!==result.serial||result.blocks;
       Object.assign(changes,result.changes||{});serial=result.serial;revision=result.revision;
+      if(reply&&!changes[reply.block.id]?.comments.some(c=>c.id===reply.comment.id)){
+        reply=null;lastOp=null;syncComposer();
+      }
       if(updated)showThreads();
     }
     async function refresh(){
@@ -176,6 +183,7 @@ const ModelAnnotations = (() => {
       finally{refreshing=false;if(dlg.open)timer=setTimeout(refresh,7000);}
     }
     function open(anchor){
+      refreshName();
       arm(false);chosen=anchor;reply=null;lastOp=null;posted=false;selectionAnchor=null;quick.hidden=true;
       note.value="";syncComposer();showThreads();status.textContent="Connecting to the shared discussion…";
       if(!dlg.open)dlg.showModal();void refresh();
@@ -198,8 +206,7 @@ const ModelAnnotations = (() => {
       try{
         apply(await send(lastOp.body));lastOp=null;posted=true;reply=null;chosen=null;note.value="";
         syncComposer();showThreads();status.textContent="Posted to the shared discussion.";
-        try{sessionStorage.setItem(slot,author);}catch{}
-      }catch(err){status.textContent=err.message;}
+      }catch(err){status.textContent=err.message;if(/too old to replay/.test(err.message)){lastOp=null;void refresh();}}
       finally{running=false;submit.disabled=false;note.readOnly=false;}
     };
     listen(document,"visibilitychange",()=>{clearTimeout(timer);if(!document.hidden)void refresh();});
