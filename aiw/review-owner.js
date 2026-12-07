@@ -135,12 +135,12 @@ window.ReviewerOwner = (() => {
     return '<section class="panel"><h2>Review workspace</h2><p>Open the current document, prepare a private copy for a reviewer, or decide on returned suggestions.</p>'+
       (active.length?active.map(d=>'<p>'+ownButtons(d)+'</p>').join(""):'<p class="muted">A working document is unavailable in this snapshot.</p>')+'</section>';
   }
-  const labels={pending:"Awaiting your decision", approved_pending:"Approved · waiting for the project", prepared:"Approved · being applied",applied:"Applied to working document",queued:"Approved · queued for the Studio",delivered:"Delivered to model development",rejected:"Declined",conflict:"Source changed · new review required"};
+  const labels={approved_followup:"Approved for product or methods follow-up",pending:"Awaiting your decision", approved_pending:"Approved · waiting for the project", prepared:"Approved · being applied",applied:"Applied to working document",queued:"Approved · queued for the Studio",delivered:"Delivered to model development",rejected:"Declined",conflict:"Source changed · new review required"};
   function counts(statuses={}) {
     return Object.entries(statuses).map(([s,n])=>html(n)+" "+html(labels[s]||s)).join(" · ");
   }
   function directory(docs, activity) {
-    return [["manuscript","Working manuscripts"],["model","ClimateCheck models"],["methods","ClimateCheck methods"]].map(([kind,title])=>
+    return [["manuscript","Working manuscripts"],["model","ClimateCheck models"],["product","Served ClimateCheck products"],["methods","ClimateCheck methods"]].map(([kind,title])=>
       '<section class="panel flow reviewer-directory"><h2>'+title+'</h2><ul>'+docs.filter(d=>d.kind===kind).map(d=>
         '<li>'+ownButtons(d)+
         '<small data-review-count="'+html(d.id)+'">'+counts(activity[d.id])+'</small></li>').join("")+'</ul></section>').join("");
@@ -182,51 +182,56 @@ window.ReviewerOwner = (() => {
       if(index>=0)context.docs[index]=fresh;
       await openDoc(fresh,true);
     }
-    if(!current)updateDocument().catch(()=>{});
-    const blocks=await unpack(doc.content);
-    if(session!==openCount||!dlg.open)return;
-    const article=node("article");
-    article.style.cssText="margin:1em auto;max-width:78ch";
-    for(const block of blocks) {
-      const p=node(block.kind==="heading"?"h3":["table","comparison"].includes(block.kind)?"pre":"p",block.text);
-      p.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";article.append(p);
+    if(doc.kind!=="product") {
+      if(!current)updateDocument().catch(()=>{});
+      const blocks=await unpack(doc.content);
+      if(session!==openCount||!dlg.open)return;
+      const article=node("article");
+      article.style.cssText="margin:1em auto;max-width:78ch";
+      for(const block of blocks) {
+        const p=node(block.kind==="heading"?"h3":["table","comparison"].includes(block.kind)?"pre":"p",block.text);
+        p.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";article.append(p);
+      }
+      reading.append(article);
+      if(doc.sources) {
+        const sourceList=await unpack(doc.sources);
+        for(const f of sourceList)action("Download "+f.name,()=>download(f.name,byteArray(f.data),"application/octet-stream"));
+      }
+      action("Prepare reviewer copy",async()=>{
+        const raw=crypto.getRandomValues(new Uint8Array(32)), shareKey=url64(raw), reviewId=crypto.randomUUID();
+        const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);
+        const grant=await context.crypt(context.key,{reviewId,document:doc.id,revision:doc.revision,shareKey},"review-grant");
+        const envelope=await context.crypt(k,{reviewId,document:doc.id,title:doc.title,kind:doc.kind,revision:doc.revision,grant,blocks},"review-package");
+        const response=await fetch("./reviewer.html",{cache:"no-store"});
+        if(!response.ok)throw Error("The reviewer reader is unavailable.");
+        const template=await response.text(),marker='id="review-envelope">null</script>';
+        if(!template.includes(marker)) throw Error("The reviewer reader could not be verified.");
+        const slug=doc.id.replace(/[^a-z0-9-]/gi,"-")+"-"+reviewId.slice(0,8);
+        const docText=template.replace(marker,'id="review-envelope">'+JSON.stringify(envelope)+'</script>');
+        keyView.replaceChildren(node("p","Send the reviewer HTML file and its key separately. The reviewer opens the file in their browser, then returns an encrypted feedback file."));
+        keyView.append(button("Download reviewer HTML",()=>download(slug+"-review.html",docText,"text/html")),
+                       button("Download separate key",()=>download(slug+"-key.txt",shareKey+"\n","text/plain")));
+        status.textContent="The private reviewer copy is ready.";
+      });
+      const incoming=node("input");incoming.type="file";incoming.accept=".aiwreview,application/json";incoming.hidden=true;actions.append(incoming);
+      action("Import reviewer feedback",()=>incoming.click());
+      incoming.onchange=async()=>{
+        const f=incoming.files[0]; if(!f)return;
+        try{
+          if(f.size>14*1024*1024)throw Error("The feedback file exceeds the transfer limit.");
+          const r=await request({action:"review.import",submission:JSON.parse(await f.text())});
+          if(r.document!==doc.id) {
+            const other=context.docs.find(d=>d.id===r.document);
+            if(other) {await openDoc(other);return;}
+            status.textContent="Feedback imported for "+r.document+".";return;
+          }
+          await refresh();status.textContent="Feedback imported. Review each suggestion below.";
+        }catch(e){status.textContent=e.message;}finally{incoming.value="";}
+      };
+    } else {
+      reading.hidden=true;
+      status.textContent="Approved feedback is recorded here for this product’s next review.";
     }
-    reading.append(article);
-    if(doc.sources) {
-      const sourceList=await unpack(doc.sources);
-      for(const f of sourceList)action("Download "+f.name,()=>download(f.name,byteArray(f.data),"application/octet-stream"));
-    }
-    action("Prepare reviewer copy",async()=>{
-      const raw=crypto.getRandomValues(new Uint8Array(32)), shareKey=url64(raw), reviewId=crypto.randomUUID();
-      const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);
-      const grant=await context.crypt(context.key,{reviewId,document:doc.id,revision:doc.revision,shareKey},"review-grant");
-      const envelope=await context.crypt(k,{reviewId,document:doc.id,title:doc.title,kind:doc.kind,revision:doc.revision,grant,blocks},"review-package");
-      const response=await fetch("./reviewer.html",{cache:"no-store"});
-      if(!response.ok)throw Error("The reviewer reader is unavailable.");
-      const template=await response.text(),marker='id="review-envelope">null</script>';
-      if(!template.includes(marker)) throw Error("The reviewer reader could not be verified.");
-      const slug=doc.id.replace(/[^a-z0-9-]/gi,"-")+"-"+reviewId.slice(0,8);
-      const docText=template.replace(marker,'id="review-envelope">'+JSON.stringify(envelope)+'</script>');
-      keyView.replaceChildren(node("p","Send the reviewer HTML file and its key separately. The reviewer opens the file in their browser, then returns an encrypted feedback file."));
-      keyView.append(button("Download reviewer HTML",()=>download(slug+"-review.html",docText,"text/html")),
-                     button("Download separate key",()=>download(slug+"-key.txt",shareKey+"\n","text/plain")));
-      status.textContent="The private reviewer copy is ready.";
-    });
-    const incoming=node("input");incoming.type="file";incoming.accept=".aiwreview,application/json";incoming.hidden=true;actions.append(incoming);
-    action("Import reviewer feedback",()=>incoming.click());
-    incoming.onchange=async()=>{
-      const f=incoming.files[0]; if(!f)return;
-      try{
-        if(f.size>14*1024*1024)throw Error("The feedback file exceeds the transfer limit.");
-        const r=await request({action:"review.import",submission:JSON.parse(await f.text())});
-        if(r.document!==doc.id) {
-          const other=context.docs.find(d=>d.id===r.document);
-          if(other) {await openDoc(other);return;}
-          status.textContent="Feedback imported for "+r.document+".";return;
-        }
-        await refresh();status.textContent="Feedback imported. Review each suggestion below.";
-      }catch(e){status.textContent=e.message;}finally{incoming.value="";}
-    };
     async function refresh() {
       const {submissions}=await request({action:"review.state",document:doc.id}); draw(submissions);
     }

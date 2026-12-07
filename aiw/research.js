@@ -302,10 +302,9 @@ function wireResearchViews() {
           p.charts[Number(selector.value)],
         ));
     const body = el.querySelector("[data-map-body]");
-    if (!body) return;
     const output=el.querySelector('[data-output-map]');
     if(output)wireOutputMap(output,p.outputAtlas);
-    wireMap(body,mapLayers(p.mapPoints),el.querySelector("[data-map-layer]"),p.outputAtlas);
+    if(body)wireMap(body,mapLayers(p.mapPoints),el.querySelector("[data-map-layer]"),p.outputAtlas);
   });
   document.querySelectorAll("[data-meter]").forEach((el) => {
     const account = data.usage?.accounts?.find(

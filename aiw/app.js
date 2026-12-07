@@ -744,7 +744,31 @@ function inboxRows() {
     qq.map(({ p, q }) => question(p, q)).join("") +
     (!qq.length ? '<p class="empty">No matching questions.</p>' : "");
 }
+function wireModelAnnotations(group,id,tab,ref) {
+  let docId, page, title, edition, scope=main;
+  if(group==="climatecheck" && id){
+    const model=rows("climatecheck").find(row=>row.id===id);
+    if(!model)return;
+    const section=climateGuest?(tab==="validation"?"validation":"guide"):tab;
+    if(!["guide","validation"].includes(section))return;
+    docId="model/"+id;page="climatecheck/"+id+"/"+section;title=model.name;
+    edition=model.updatedAt;
+  }else if(group==="products" && id){
+    const product=data.productCatalog?.products?.find(row=>row.id===id);
+    const version=product?.versions.find(row=>row.id===tab)||product?.versions[0];
+    const modelId=version?.modelId || (product?.developmentIds?.length===1?product.developmentIds[0]:null);
+    if(!version)return;
+    docId=modelId?"model/"+modelId:"product/"+id;
+    page="products/"+id+"/"+version.id;title=product.name;edition=version.asOf;
+  }else if(group==="methods"){
+    scope=main.querySelector(".methods-reading");if(!scope)return;
+    docId="methods";page="methods";title="ClimateCheck methods";edition=data.methods?.filename||data.methods?.original;
+  }else return;
+  const doc=data.reviewDocuments?.find(row=>row.id===docId);
+  ModelAnnotations.bind({main:scope,doc,route:page,title,edition:(edition||data.generatedAt).slice(0,100),pick:ref==="discuss"});
+}
 function route() {
+  ModelAnnotations.clear();
   closeBriefPreview();
   let parts;
   try {
@@ -773,7 +797,7 @@ function route() {
     main.innerHTML='<section class="workspace-gate"><h1>'+esc(title)+'</h1><button type="button" class="primary" data-unlock>Unlock workspace</button></section>';return;
   }
   if(climateGuest){
-    g=guestRoute(g,id,tab);$("#crumb").textContent=g==="climatecheck"?"Models":titles[g];
+    g=guestRoute(g,id,tab);wireModelAnnotations(g,id,tab,ref);$("#crumb").textContent=g==="climatecheck"?"Models":titles[g];
     document.title=$("#crumb").textContent+" · ClimateCheck Observatory";$("#access").textContent="ClimateCheck access";
     $("#asof").textContent=time(data.generatedAt);nav.querySelector('[data-nav="'+g+'"]')?.classList.add("active");return;
   }
@@ -845,6 +869,7 @@ function route() {
   if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
   if(g==="methods" && data)wireMethods();
   wireResearchViews();
+  wireModelAnnotations(g,id,tab,ref);
   if (ref) {
     Array.from(main.querySelectorAll("[data-ref]"))
       .find((e) => e.dataset.ref === ref)

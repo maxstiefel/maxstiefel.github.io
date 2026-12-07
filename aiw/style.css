@@ -1529,3 +1529,33 @@ dialog .primary {
 
 
 .coverage-matrix{margin:1.2rem 0;min-width:0}.coverage-matrix>p{max-width:76ch}.coverage-item{border-top:1px solid #cad9d1}.coverage-item summary{padding:.7rem 0;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:1rem}.coverage-item summary:focus-visible{outline:2px solid #28775d;outline-offset:2px}.coverage-item summary strong:before{content:"▸";margin-right:.5rem;color:#436653}.coverage-item[open] summary strong:before{content:"▾"}.coverage-question{display:block;font-size:.89rem;margin-left:1.05rem;color:#4c6257}.coverage-badge{padding:.16rem .55rem;border-radius:4px;font-size:.78rem;white-space:nowrap;font-weight:650;background:#edf0ed;color:#43554e}.coverage-badge.measured{background:#daebe0;color:#214b35}.coverage-badge.partial{background:#f4ead1;color:#624d21}.coverage-detail{margin:0 0 1rem 1.05rem;max-width:80ch}.coverage-detail h4{margin:.7rem 0 .15rem}.coverage-detail p{margin:.2rem 0}.coverage-item[open] summary{padding-bottom:.25rem}
+
+/* In-place model review */
+.annotation-bar { display:flex;flex-wrap:wrap;align-items:center;gap:.55rem .8rem;margin:.9rem 0 1.3rem; }
+.annotation-bar span,.annotation-status,.annotation-thread small {color:var(--muted);font-size:.87rem}
+.annotation-bar [aria-pressed=true],.selection-comment {color:white;background:#185345;border-color:#185345}
+.annotation-picking :is(p,li,td,th,h2,h3,figure,canvas) {cursor:crosshair}
+.annotation-picking :is(p,li,tr,h2,h3,figure):hover {outline:2px solid #679a81;outline-offset:2px}
+.section-comment {vertical-align:middle;display:inline-flex;align-items:center;justify-content:center;padding:.25rem;margin-left:.45rem;min-width:1.85rem;min-height:1.85rem;background:transparent;color:#427764;border:0;border-radius:50%;opacity:.7}
+.section-comment:hover,.section-comment:focus-visible {background:#dceddf;opacity:1}
+.selection-comment {position:fixed;z-index:20;box-shadow:0 4px 16px #17423735;min-height:2.6rem}
+.annotation-dialog {width:min(35rem,96vw);max-width:96vw;max-height:88dvh;overflow:auto;padding:1.3rem;border:1px solid #b9ccc3;border-radius:.85rem;color:var(--ink);background:white;box-shadow:0 16px 70px #163c2838}
+.annotation-dialog::backdrop {background:#14372d66}
+.annotation-dialog header {display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
+.annotation-dialog header small {color:#2b6652}
+.annotation-dialog h2,.annotation-dialog h3,.annotation-dialog h4 {margin:.35rem 0}
+.annotation-dialog form {display:grid;gap:.7rem}
+.annotation-dialog label {display:grid;gap:.35rem}
+.annotation-dialog :is(input,textarea){width:100%;box-sizing:border-box;font:inherit}
+.annotation-dialog blockquote {margin:.6rem 0;padding:.6rem .75rem;border-left:3px solid #629c77;background:#eff6f0;white-space:pre-wrap;overflow-wrap:anywhere}
+.annotation-dialog p {margin:.45rem 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.annotation-actions {display:flex;gap:.65rem;align-items:center}
+.annotation-thread {margin:1rem 0;padding:1rem;border:1px solid #d5e1da;border-radius:.55rem}
+.annotation-thread button {padding:.3rem .65rem}
+.annotation-reply {margin:.7rem 0 .2rem 1rem;padding-left:.7rem;border-left:2px solid #c4d7ca}
+.annotation-dialog .annotation-status {margin:1rem 0}
+.annotation-dialog .annotation-context:not(:empty) {margin:.75rem 0}
+
+.located-annotation {animation:show-annotation 2.4s ease-out}
+@keyframes show-annotation {0%,55% {background-color:#e1f2c9;outline:2px solid #638b54;outline-offset:3px}100%{background-color:transparent;outline-color:transparent}}
+@media(prefers-reduced-motion:reduce){.located-annotation{animation:none;outline:2px solid #638b54;outline-offset:3px}}

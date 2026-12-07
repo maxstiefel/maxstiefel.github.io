@@ -17,7 +17,7 @@ function modelDirectory(models) {
   const details=[...new Set(library.flatMap(versionStatuses))].filter(x=>!stages.includes(x)).sort();
   const options=list=>list.map(s=>'<option>'+esc(s)+'</option>').join("");
   return '<div class="catalog-filter model-status-filter"><label for="model-status">Filter models by status</label><select id="model-status"><option value="">All statuses</option><optgroup label="Model and product stages">'+options(stages)+'</optgroup><optgroup label="Version status">'+options(details)+'</optgroup></select> <span id="model-filter-count" class="meta" role="status"></span></div>'+
-    '<section data-status-group><div class="section-head"><h2>Model development</h2></div><div class="project-grid">'+models.map(p=>'<article class="card" data-model-status="'+esc(stage(p.status))+'">'+pill(stage(p.status))+'<h2><a href="'+href('climatecheck',p.id,'guide')+'">'+esc(p.name)+'</a></h2><p>'+esc(p.modelGuide?.plainSummary||p.summary)+'</p></article>').join("")+'</div></section><section data-status-group><div class="section-head"><h2>All ClimateCheck products</h2></div><div class="catalog-grid">'+
+    '<section data-status-group><div class="section-head"><h2>Model development</h2></div><div class="project-grid">'+models.map(p=>'<article class="card" data-model-status="'+esc(stage(p.status))+'">'+pill(stage(p.status))+'<h2><a href="'+href('climatecheck',p.id,'guide')+'">'+esc(p.name)+'</a></h2><p>'+esc(p.modelGuide?.plainSummary||p.summary)+'</p><a class="button" href="'+href('climatecheck',p.id,'guide','discuss')+'">Review this model</a></article>').join("")+'</div></section><section data-status-group><div class="section-head"><h2>All ClimateCheck products</h2></div><div class="catalog-grid">'+
     library.map(p=>'<a class="product-tile" data-model-status="'+esc(versionStatuses(p).join("|"))+'" href="'+href("products",p.id)+'"><h3>'+esc(p.name)+'</h3><p>'+esc(p.description)+'</p><div>'+[...new Set(p.versions.map(catalogVersionKind))].map(s=>pill(s)).join(" ")+'</div></a>').join("")+'</div></section>';
 }
 function wireModelDirectory() {
@@ -69,7 +69,11 @@ function guestRoute(g,id,tab) {
       const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.methods.previewPdf),c=>c.charCodeAt(0))],{type:"application/pdf"}));
       window.guestPreviewUrl=url;
       document.getElementById("guest-methods-preview").innerHTML='<a class="button" href="'+url+'" download="ClimateCheck Methods.pdf">Download this edition</a><object class="guest-methods-preview" data="'+url+'" type="application/pdf"><a href="'+url+'">View formatted PDF</a></object>';
-    }else main.insertAdjacentHTML("beforeend",(data.methods.chapters||[]).map(c=>'<details class="panel"><summary>'+esc(c.name)+'</summary>'+methodsReading(c,data.methods.chapters)+'</details>').join(""));
+    }
+    if(data.methods.chapters?.length){
+      const chapters=data.methods.chapters.map(c=>'<details class="panel"><summary>'+esc(c.name)+'</summary>'+methodsReading(c,data.methods.chapters)+'</details>').join("");
+      main.querySelector("#guest-methods-preview").insertAdjacentHTML("beforebegin",'<section class="methods-reading"><h2>Read and comment by chapter</h2>'+chapters+'</section>');
+    }
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],["validation","Validation"]],selected,["climatecheck",id])+

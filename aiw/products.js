@@ -29,7 +29,7 @@ function briefVersion(p,v) {
     '<h3>Client change notes</h3>'+briefText(v.clientImpact)+
     (model?.validationSummary?.length?'<section class="brief-validation"><h3>What the validation shows</h3>'+model.validationSummary.map(item=>'<h4>'+esc(item.title)+'</h4><p>'+esc(item.text)+'</p>').join('')+'</section>':'')+
     (examples.length?'<h3>Examples</h3><div class="brief-examples">'+examples.map(e=>'<div><strong>'+esc(e.value)+'</strong><b>'+esc(e.label)+'</b><p>'+esc(e.detail)+'</p></div>').join('')+'</div>':'')+
-    (mapLayers(v.mapPoints||[]).length?'<section class="atlas panel" data-brief-map="'+esc(v.id)+'">'+selectList('Mapped example','data-brief-layer',mapLayers(v.mapPoints).map(l=>l.label))+'<div data-brief-sites></div></section>':'')+
+    (mapLayers(v.mapPoints||[]).length?'<section class="atlas panel" data-brief-map="'+esc(v.id)+'">'+selectList('Mapped example','data-brief-layer',mapLayers(v.mapPoints).map(l=>l.label))+'<div data-brief-sites></div></section>':(model?.outputAtlas?'<div data-brief-output="'+esc(model.id)+'">'+outputMap(model.outputAtlas)+'</div>':''))+
     charts.map(c=>'<section class="plot-panel">'+barChart({title:c.title,metric:c.title,unit:c.unit,description:c.description,series:c.values,source:c.source})+'</section>').join('')+
     '<h3>Coverage and limitations</h3><p>'+esc(v.geography)+'</p>'+briefText(v.limitations)+'</article>';
 }
@@ -78,6 +78,11 @@ function wireProducts(id) {
     const select=map.querySelector('[data-brief-layer]'), body=map.querySelector('[data-brief-sites]');
     const version=product.versions.find(v=>v.id===map.dataset.briefMap);
     wireMap(body,layers,select,version.kind==='development'?rows('climatecheck').find(p=>p.id===version.modelId)?.outputAtlas:null);
+  }
+  const localMap=main.querySelector('[data-brief-output]');
+  if(localMap){
+    const atlas=rows('climatecheck').find(p=>p.id===localMap.dataset.briefOutput)?.outputAtlas;
+    if(atlas)wireOutputMap(localMap.querySelector('[data-output-map]'),atlas);
   }
   const btn=main.querySelector('[data-brief-pdf]');
   if(!btn)return;
