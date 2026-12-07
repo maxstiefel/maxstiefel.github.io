@@ -2,21 +2,31 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="color-scheme" content="light" />
     <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#16493f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>AIW Observatory</title>
+    <link rel="apple-touch-icon" href="./observatory-180.png" />
+    <link id="app-manifest" rel="manifest" href="./observatory.webmanifest" />
+    <script>
+      if (new URLSearchParams(location.search).get("access") === "climatecheck") {
+        document.getElementById("app-manifest").href = "./climatecheck.webmanifest";
+      }
+    </script>
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css" />
-    <script src="./geography.js" defer></script>
-    <script src="./research.js" defer></script>
-    <script src="./products.js" defer></script>
-    <script src="./review-owner.js" defer></script>
-    <script src="./methods.js" defer></script>
-    <script src="./guest.js" defer></script>
-    <script src="./cv.js" defer></script>
-    <script src="./app.js" defer></script>
+    <link rel="stylesheet" href="./style.css?v=60d5cb035a" />
+    <script src="./geography.js?v=9cf5de3df4" defer></script>
+    <script src="./research.js?v=011d47f13e" defer></script>
+    <script src="./products.js?v=5e63f3a47b" defer></script>
+    <script src="./review-owner.js?v=971ea93f33" defer></script>
+    <script src="./methods.js?v=cea59d01fa" defer></script>
+    <script src="./guest.js?v=b4f4988ecd" defer></script>
+    <script src="./cv.js?v=8dffbd7a55" defer></script>
+    <script src="./app.js?v=d5eafa76af" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +37,8 @@
             ><i></i><i></i><i></i></span
           ><span>AIW<span class="brand-sub">Observatory</span></span></a
         >
-        <nav aria-label="Workspace" hidden>
+        <button id="mobile-menu" type="button" aria-expanded="false" aria-controls="portfolio-nav" hidden>Menu</button>
+        <nav id="portfolio-nav" aria-label="Workspace" hidden>
           <div class="nav-title">Workspace</div>
           <a data-nav="overview" href="#overview"
             ><span data-icon="overview"></span>Overview</a
@@ -78,7 +89,7 @@
         <div class="tile-icon teal" data-icon="key"></div>
         <h2>Unlock workspace</h2>
         <p>
-          On Max’s laptop, open <strong>AIW Observatory</strong> from the Dock. On another trusted device, choose your owner key file or paste your key below.
+          Choose the access key file for this workspace or paste the key below. On iPhone, you can select the file from Files.
         </p>
         <label for="key-file">Dashboard key file</label
         ><input type="file" id="key-file" /><label for="key-text"
@@ -86,7 +97,7 @@
         ><input
           type="password"
           id="key-text"
-          autocomplete="off"
+          autocomplete="current-password" autocapitalize="none"
           spellcheck="false"
         />
         <p class="error" id="unlock-error" role="alert"></p>

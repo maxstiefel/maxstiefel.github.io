@@ -14,26 +14,24 @@ function guideBriefLinks(model) {
     return '<div class="brief-actions model-brief-links">'+reader+'<a href="'+href('products',product.id)+'">Compare '+esc(product.name)+' versions</a></div>';
   }).join("");
 }
-function briefSources(sources) {
-  if (!sources?.length) return "";
-  return '<details class="source-box"><summary>Provenance and source records</summary><ul>' +
-    sources.map(s=>'<li><strong>'+esc(s.label)+'</strong>'+(s.path?'<small class="source">'+esc(s.path)+'</small>':'')+'</li>').join("")+'</ul></details>';
-}
 function briefText(value) {
   return Array.isArray(value) ? list(value) : '<p>'+esc(value)+'</p>';
 }
 function briefVersion(p,v) {
+  const model=v.kind==="development"?rows("climatecheck").find(m=>m.id===v.modelId):null;
   const examples=v.examples||[];
   const charts=(v.charts||[]).filter(c=>c.values?.length);
   return '<article class="panel flow product-version"><div class="card-top">'+pill(catalogVersionKind(v), v.kind==="development"?"plum":"")+
     '<span class="meta">'+esc(v.asOf||"")+'</span></div><h2>'+esc(v.label)+'</h2><p class="lead">'+esc(v.headline)+'</p>'+
     (v.pdf?'<div class="brief-actions"><button type="button" class="primary" data-brief-preview>View one-page brief</button><button type="button" data-brief-pdf="'+esc(v.id)+'">Download PDF</button></div>':'')+
+    exhibitButtons(model)+
     '<div class="brief-sections"><section><h3>What changed</h3>'+briefText(v.whatChanged)+'</section><section><h3>How it works</h3>'+briefText(v.method)+'</section></div>'+
     '<h3>Client change notes</h3>'+briefText(v.clientImpact)+
+    (model?.validationSummary?.length?'<section class="brief-validation"><h3>What the validation shows</h3>'+model.validationSummary.map(item=>'<h4>'+esc(item.title)+'</h4><p>'+esc(item.text)+'</p>').join('')+'</section>':'')+
     (examples.length?'<h3>Examples</h3><div class="brief-examples">'+examples.map(e=>'<div><strong>'+esc(e.value)+'</strong><b>'+esc(e.label)+'</b><p>'+esc(e.detail)+'</p></div>').join('')+'</div>':'')+
     (mapLayers(v.mapPoints||[]).length?'<section class="atlas panel" data-brief-map="'+esc(v.id)+'">'+selectList('Mapped example','data-brief-layer',mapLayers(v.mapPoints).map(l=>l.label))+'<div data-brief-sites></div></section>':'')+
     charts.map(c=>'<section class="plot-panel">'+barChart({title:c.title,metric:c.title,unit:c.unit,description:c.description,series:c.values,source:c.source})+'</section>').join('')+
-    '<h3>Coverage and limitations</h3><p>'+esc(v.geography)+'</p>'+briefText(v.limitations)+briefSources(v.sources)+'</article>';
+    '<h3>Coverage and limitations</h3><p>'+esc(v.geography)+'</p>'+briefText(v.limitations)+'</article>';
 }
 function productsPage(id,vid) {
   let html=heading('ClimateCheck','Product library','Compare what clients receive with the models in development. View or download a one-page brief for each version.');
@@ -78,7 +76,8 @@ function wireProducts(id) {
     const product=data.productCatalog.products.find(p=>p.id===id);
     const layers=mapLayers(product.versions.find(v=>v.id===map.dataset.briefMap).mapPoints);
     const select=map.querySelector('[data-brief-layer]'), body=map.querySelector('[data-brief-sites]');
-    wireMap(body,layers,select);
+    const version=product.versions.find(v=>v.id===map.dataset.briefMap);
+    wireMap(body,layers,select,version.kind==='development'?rows('climatecheck').find(p=>p.id===version.modelId)?.outputAtlas:null);
   }
   const btn=main.querySelector('[data-brief-pdf]');
   if(!btn)return;
@@ -115,7 +114,7 @@ function showBriefPreview(url,name,version,filename,trigger) {
   closeBriefPreview();
   const dlg=document.createElement("dialog");
   dlg.id="brief-reader";dlg.setAttribute("aria-labelledby","brief-reader-title");
-  dlg.innerHTML='<header><div><span class="eyebrow">ClimateCheck · Product brief</span><h2 id="brief-reader-title">'+esc(name)+'</h2><p>'+esc(version)+'</p></div><div class="brief-actions"><a class="button" download>Download PDF</a><button type="button" autofocus>Close</button></div></header><iframe title="One-page product brief"></iframe>';
+  dlg.innerHTML='<header><div><span class="eyebrow">ClimateCheck</span><h2 id="brief-reader-title">'+esc(name)+'</h2><p>'+esc(version)+'</p></div><div class="brief-actions"><a class="button" download>Download PDF</a><button type="button" autofocus>Close</button></div></header><iframe title="PDF document viewer"></iframe>';
   const frame=dlg.querySelector("iframe"),link=dlg.querySelector("a");
   link.href=url;link.download=filename;
   dlg.querySelector("button").onclick=()=>dlg.close();

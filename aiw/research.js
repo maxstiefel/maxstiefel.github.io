@@ -15,12 +15,6 @@ function inputTable(title, rows) {
   return section(title) + '<div class="panel tablewrap"><table class="evidence-table"><thead><tr><th scope="col">Dataset</th><th scope="col">Use in model</th><th scope="col">Coverage</th><th scope="col">Use today</th></tr></thead><tbody>' +
     rows.map(r=>'<tr><th scope="row">'+esc(r.name)+'</th><td>'+esc(r.role)+'</td><td>'+esc(r.coverage)+'</td><td>'+esc(r.status || "See study")+'</td></tr>').join("") + '</tbody></table></div>';
 }
-function recordSource(record) {
-  const title=record.sourceTitle || record.source;
-  const native=record.source && record.sourceTitle && record.source!==record.sourceTitle
-    ? '<details class="source-box"><summary>Source record</summary>'+provenance(record.source)+'</details>' : "";
-  return provenance(title)+native;
-}
 function modelGuide(p) {
   const g = p.modelGuide;
   if (!g?.plainSummary)
@@ -31,7 +25,8 @@ function modelGuide(p) {
         .join("")
     );
   return (
-    '<article class="guide-lead"><div class="eyebrow">Model overview</div><h2>What the model does</h2><p>' +
+    '<article class="guide-lead"><div class="eyebrow">Model overview</div><h2>'+esc(g.modelName || 'What the model does')+'</h2>'+
+    (g.fullName?'<p class="model-full-name">'+esc(g.fullName)+'</p>':'')+'<p>' +
     esc(g.plainSummary) +
     "</p></article>" +
     '<div class="panel flow"><h2>Technical summary</h2><p>' +
@@ -60,12 +55,7 @@ function modelGuide(p) {
     '<div class="two guide-notes">' +
     detailList("Capabilities", g.capabilities) +
     detailList("Limitations", g.limitations) +
-    "</div>" +
-    (g.sources?.length
-      ? '<details class="source-box"><summary>Model sources</summary>' +
-        list(g.sourceTitles?.length ? g.sourceTitles : g.sources) +
-        "</details>"
-      : "")
+    "</div>"
   );
 }
 function selectList(label, attr, options) {
@@ -113,8 +103,7 @@ function barChart(chart) {
           "</strong></div>",
       )
       .join("") +
-    "</div>" +
-    recordSource(chart)
+    "</div>"
   );
 }
 function mapLayers(points) {
@@ -190,11 +179,20 @@ function mapLayer(points, selected = 0, extent = "study") {
     '<div class="chart-caption">'+legend+(scale.hasValues && points.some(v=>!has(v)) ? ' Gray markers have no numeric reading.' : '')+'</div>'+
     '<p class="chart-caption">'+points.length+' mapped '+(points.length===1?'record':'records')+'. The outlined marker is the selected location.</p>'+
     '<label class="chart-select">Location<select data-map-site>'+points.map((v,i)=>'<option value="'+i+'" '+(i===selected?'selected':'')+'>'+esc(v.name)+'</option>').join("")+'</select></label>'+
-    '<p><strong>'+esc(p.name)+'</strong> · '+(has(p)?amount(p.value):'Location only')+'</p><p class="chart-caption">'+esc(p.scope)+'</p>'+recordSource(p)+'<small class="source">Boundaries · Natural Earth</small>';
+    '<p><strong>'+esc(p.name)+'</strong> · '+(has(p)?amount(p.value):'Location only')+'</p><p class="chart-caption">'+esc(p.scope)+'</p>';
 }
-function wireMap(body,layers,choice) {
+function wireMap(body,layers,choice,atlas=null) {
   let selected=0, extent="study";
-  const draw=()=>{body.innerHTML=mapLayer(layers[Number(choice?.value||0)]?.sites || [],selected,extent);};
+  const draw=()=>{
+    const sites=layers[Number(choice?.value||0)]?.sites || [];
+    const matched=atlas?.sites?.findIndex(s=>Math.abs(s.lat-sites[selected]?.lat)<.006 && Math.abs(s.lon-sites[selected]?.lon)<.006);
+    body.innerHTML=mapLayer(sites,selected,extent);
+    if(extent!=="site" || !(matched>=0))return;
+    const controls=[body.querySelector('[data-map-extent]')?.closest('label'),body.querySelector('[data-map-site]')?.closest('label')].filter(Boolean);
+    body.replaceChildren(...controls);
+    body.insertAdjacentHTML('beforeend',outputMap(atlas,matched,true));
+    wireOutputMap(body.querySelector('[data-output-map]'),atlas);
+  };
   if(choice)choice.onchange=()=>{selected=0;draw();};
   body.onchange=e=>{
     if(e.target.matches("[data-map-extent]")) { extent=e.target.value; draw(); body.querySelector("[data-map-extent]")?.focus(); }
@@ -205,10 +203,16 @@ function wireMap(body,layers,choice) {
 }
 function scienceFigures(figures) {
   return (figures || []).filter(f=>/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(f.dataUrl)).map(f=>
-    '<figure class="panel science-map-figure"><h3>'+esc(f.title)+'</h3><figcaption>'+esc(f.caption)+'</figcaption><details><summary><img loading="lazy" alt="'+esc(f.title)+'" src="'+f.dataUrl+'"/><span>Enlarge map or restore overview</span></summary></details>'+recordSource(f)+'</figure>').join("");
+    '<figure class="panel science-map-figure"><h3>'+esc(f.title)+'</h3><figcaption>'+esc(f.caption)+'</figcaption><details><summary><img loading="lazy" alt="'+esc(f.title)+'" src="'+f.dataUrl+'"/><span>Enlarge map or restore overview</span></summary></details>'+'</figure>').join("");
 }
 function rankExplanation() {
   return '<section class="interpretation"><h3>What does rank agreement mean?</h3><p>Take the burnable cells around one community and sort them from lowest to highest burn probability. Spearman’s rank correlation compares that ordering across the two maps. A score of +1 means the order matches, 0 means there is no consistent ordering, and −1 means the order reverses.</p><p>Two maps can agree about which cells face the greatest danger while assigning different burn probabilities. Observed-fire checks test a different question: whether burned cells had higher modeled risk.</p></section>';
+}
+function validationCoverage(p) {
+  const items=p.validationCoverage||[];
+  if (!items.length) return "";
+  return '<section class="coverage-matrix panel"><h3>What has been tested?</h3><p>Open a question for the result and the next test. “Measured” means the team ran a comparison within the stated scope. A measured result can still miss its target.</p>' +
+    items.map(item=>'<details class="coverage-item"><summary><span><strong>'+esc(item.dimension)+'</strong><span class="coverage-question">'+esc(item.question)+'</span></span><span class="coverage-badge '+(item.status==="Measured"?"measured":item.status==="Partial"?"partial":"needed")+'">'+esc(item.status)+'</span></summary><div class="coverage-detail"><p>'+esc(item.evidence)+'</p><h4>Next test</h4><p>'+esc(item.next)+'</p></div></details>').join("")+'</section>';
 }
 function validationReport(p) {
   const g = p.modelGuide || {},
@@ -218,12 +222,13 @@ function validationReport(p) {
     '<div class="validation-report" data-model="' +
     esc(p.id) +
     '">' +
-    (g.synthesis
+    (p.validationSummary?.length ? '<section class="interpretation"><h3>How the model performed</h3>'+p.validationSummary.map(r=>'<h4>'+esc(r.title)+'</h4><p>'+esc(r.text)+'</p>').join('')+'</section>' : g.synthesis
       ? '<div class="interpretation"><h3>What the checks show</h3><p>' +
         esc(g.synthesis) +
         "</p></div>"
       : "") +
     (p.id === "wildfire" ? rankExplanation() : "") +
+    validationCoverage(p) +
     (charts.length
       ? '<section class="plot-panel panel">' +
         selectList(
@@ -236,7 +241,9 @@ function validationReport(p) {
         "</div></section>"
       : "") +
     (p.mapPoints?.length ? mapPanel(p.mapPoints) : "") +
-    scienceFigures(p.figures) +
+    (p.outputAtlas ? outputMap(p.outputAtlas) : scienceFigures(p.figures)) +
+    exhibitButtons(p) +
+    (p.validationGlossary?.length ? '<details class="panel glossary"><summary>How to read the measures</summary><dl>'+p.validationGlossary.map(t=>'<dt>'+esc(t.term)+'</dt><dd>'+esc(t.meaning)+'</dd>').join('')+'</dl></details>':'') +
     (rs.length
       ? '<div class="section-head"><h3>Validation evidence</h3><span class="meta">' +
         rs.length +
@@ -266,10 +273,6 @@ function validationReport(p) {
                 .map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>")
                 .join("") +
               "</dl>" +
-              recordSource(r) +
-              (!r.sourceTitle && r.detailSource && r.detailSource !== r.source
-                ? provenance(r.detailSource)
-                : "") +
               "</div></details>",
           )
           .join("") +
@@ -279,6 +282,7 @@ function validationReport(p) {
   );
 }
 function wireResearchViews() {
+  wireExhibits();
   const copyPrompt = document.querySelector("[data-copy-combined-prompt]");
   if (copyPrompt) copyPrompt.onclick = async () => {
     try {
@@ -299,7 +303,9 @@ function wireResearchViews() {
         ));
     const body = el.querySelector("[data-map-body]");
     if (!body) return;
-    wireMap(body,mapLayers(p.mapPoints),el.querySelector("[data-map-layer]"));
+    const output=el.querySelector('[data-output-map]');
+    if(output)wireOutputMap(output,p.outputAtlas);
+    wireMap(body,mapLayers(p.mapPoints),el.querySelector("[data-map-layer]"),p.outputAtlas);
   });
   document.querySelectorAll("[data-meter]").forEach((el) => {
     const account = data.usage?.accounts?.find(
@@ -859,4 +865,96 @@ function reviewsPage() {
       "</p></div>";
   }
   return h;
+}
+
+function outputMap(atlas, siteIndex=0, pinned=false) {
+  if(!atlas?.sites?.length) return "";
+  return '<section class="output-map" data-output-map data-initial-site="'+siteIndex+'"'+(pinned?' data-pinned-site':'')+'>'+
+    '<header><div class="eyebrow">Spatial validation</div><h3>'+esc(atlas.title)+'</h3><p>'+esc(atlas.edition)+'</p></header>'+
+    '<div class="output-controls">'+(pinned?'':selectList('Study location','data-output-site',atlas.sites.map(s=>s.name)))+
+    selectList('Map layer','data-output-layer',atlas.layers.map(d=>d.title))+
+    '<label class="chart-select">Zoom<select data-output-zoom><option value="1">Fit</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></label></div>'+
+    '<div data-output-drawing></div></section>';
+}
+function wireOutputMap(el, atlas) {
+  const siteChoice=el.querySelector('[data-output-site]'), layerChoice=el.querySelector('[data-output-layer]'),
+    zoomChoice=el.querySelector('[data-output-zoom]'),out=el.querySelector('[data-output-drawing]');
+  if(siteChoice)siteChoice.value=el.dataset.initialSite;
+  function draw(){
+    const site=atlas.sites[Number(siteChoice?.value ?? el.dataset.initialSite)], layer=atlas.layers[Number(layerChoice.value)];
+    const codes=site.images[layer.key];
+    if(!codes || !/^[A-Za-z0-9+/=]+$/.test(codes)){out.innerHTML='<p>This layer is unavailable for the selected site.</p>';return;}
+    const palette=layer.colors.map(c=>/^#[0-9a-f]{6}$/i.test(c)?c.toLowerCase():'#ffffff');
+    const legend=layer.labels.map((s,i)=>'<li><i style="background:'+palette[i]+'"></i>'+esc(s)+'</li>').join('');
+    out.innerHTML='<div class="output-plate"><div class="output-place"><strong>'+esc(site.name)+'</strong><small>'+esc(site.lat.toFixed(2))+'°, '+esc(site.lon.toFixed(2))+'° · Grid north ↑</small></div>'+
+      '<div class="output-window" tabindex="0" aria-label="Scrollable map. Change zoom to explore."><div class="output-sheet"><canvas tabindex="0" role="img" aria-label="'+esc(layer.title+' in '+site.name)+'. Use arrow keys to inspect cells."></canvas><i class="pixel-marker" hidden></i></div></div>'+
+      '<div class="output-distance">Map width '+esc(site.mapWidthKm.toFixed(1))+' km · Sample spacing '+esc(site.cellM)+' m</div></div>'+
+      '<ul class="output-legend">'+legend+'<li><i style="background:white"></i>No eligible value</li></ul>'+
+      '<p class="output-readout" aria-live="polite">Tap the map or use the arrow keys to read a cell.</p>'+
+      '<p>'+esc(layer.detail)+'</p><p class="chart-caption">'+esc(site.note)+'</p>';
+    const canvas=out.querySelector('canvas'), viewport=out.querySelector('.output-window'),sheet=out.querySelector('.output-sheet');
+    function setScale(){
+      const z=Number(zoomChoice.value),ratio=site.width/site.height;
+      sheet.style.width='min('+(100*z)+'%, '+(64*ratio*z)+'vh, '+(620*ratio*z)+'px)';
+    }
+    setScale();
+    const img=new Image();
+    let col=Math.floor(site.width/2), row=Math.floor(site.height/2);
+    function inspect(){
+      const ctx=canvas.getContext('2d',{willReadFrequently:true}),color=ctx.getImageData(col,row,1,1).data;
+      const hex='#'+[...color.slice(0,3)].map(n=>n.toString(16).padStart(2,'0')).join('');
+      const label=layer.labels[palette.indexOf(hex)] || 'No eligible value';
+      const marker=out.querySelector('.pixel-marker');
+      marker.hidden=false;marker.style.left=((col+.5)/canvas.width*100)+'%';marker.style.top=((row+.5)/canvas.height*100)+'%';
+      out.querySelector('.output-readout').textContent='Column '+(col+1)+', row '+(row+1)+' · '+label;
+    }
+    img.onload=()=>{
+      if(!canvas.isConnected)return;
+      canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+      canvas.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0);
+      canvas.onclick=e=>{
+        const bounds=canvas.getBoundingClientRect();
+        col=Math.max(0,Math.min(canvas.width-1,Math.floor((e.clientX-bounds.left)/bounds.width*canvas.width)));
+        row=Math.max(0,Math.min(canvas.height-1,Math.floor((e.clientY-bounds.top)/bounds.height*canvas.height)));inspect();
+      };
+      canvas.onkeydown=e=>{
+        const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+        if(!delta)return;e.preventDefault();
+        col=Math.max(0,Math.min(canvas.width-1,col+delta[0]));row=Math.max(0,Math.min(canvas.height-1,row+delta[1]));inspect();
+      };
+    };
+    img.src='data:image/png;base64,'+codes;
+    zoomChoice.onchange=()=>{
+      setScale();
+      viewport.scrollLeft=(viewport.scrollWidth-viewport.clientWidth)/2;
+      viewport.scrollTop=(viewport.scrollHeight-viewport.clientHeight)/2;
+    };
+  }
+  if(siteChoice)siteChoice.onchange=draw;
+  layerChoice.onchange=draw;
+  draw();
+}
+function exhibitButtons(p) {
+  if(!p?.validationPdf)return '';
+  return '<div class="brief-actions" data-validation-file="'+esc(p.id)+'"><button type="button" class="primary" data-exhibit-view>View validation exhibit</button><button type="button" data-exhibit-download>Download validation PDF</button></div>';
+}
+function wireExhibits() {
+  for(const el of document.querySelectorAll('[data-validation-file]')){
+    const model=rows('climatecheck').find(r=>r.id===el.dataset.validationFile);
+    if(!model?.validationPdf)continue;
+    const view=el.querySelector('[data-exhibit-view]'), download=el.querySelector('[data-exhibit-download]');
+    async function open(preview){
+      view.disabled=download.disabled=true;
+      try {
+        const bytes=typeof model.validationPdf==='function'?await model.validationPdf():un64(model.validationPdf);
+        if(!el.isConnected)return;
+        const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+        const filename=model.id+'-validation-exhibit.pdf';
+        if(preview) showBriefPreview(url,model.name,'Validation exhibit',filename,view);
+        else{const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);}
+      } catch {announce('The validation exhibit could not be opened. Refresh and try again.');}
+      finally {view.disabled=download.disabled=false;}
+    }
+    view.onclick=()=>open(true);download.onclick=()=>open(false);
+  }
 }

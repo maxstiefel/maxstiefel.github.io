@@ -393,7 +393,7 @@ function paper(a,p) {
 }
 function timingTable(rs) {
   return (
-    '<div class="tablewrap"><table class="evidence-table"><thead><tr><th>Workflow step</th><th>Processing time</th><th>Coverage and source</th></tr></thead><tbody>' +
+    '<div class="tablewrap"><table class="evidence-table"><thead><tr><th>Workflow step</th><th>Processing time</th><th>Coverage</th></tr></thead><tbody>' +
     rs
       .map(
         (r) =>
@@ -405,9 +405,7 @@ function timingTable(rs) {
           esc(r.kind) +
           "</small></td><td>" +
           esc(r.scope) +
-          "<small>" +
-          esc(r.source) +
-          "</small></td></tr>",
+          "</td></tr>",
       )
       .join("") +
     "</tbody></table></div>"
@@ -434,7 +432,7 @@ function validationTable(p) {
           "<small>" +
           esc(label(r)) +
           "</small></td><td>" +
-          esc(r.date || r.asOf || "See source") +
+          esc(r.date || r.asOf || "Date unavailable") +
           "</td></tr>",
       )
       .join("") +
@@ -467,28 +465,6 @@ function evidence(p, t) {
   let content = "";
   if (t === "validation") {
     content = validationReport(p) + validationTable(p);
-    const index = p.validationIndex;
-    if (index) {
-      content +=
-        '<details class="source-box"><summary>' +
-        esc(index.title) +
-        "</summary>" +
-        '<p class="chart-caption">The project index links these source records. Each result above identifies the evidence used for that comparison.</p>' +
-        "<ul>" +
-        index.records
-          .map(
-            (r) =>
-              "<li>" +
-              esc(r.title) +
-              " · <code>" +
-              esc(r.path) +
-              "</code></li>",
-          )
-          .join("") +
-        "</ul>" +
-        provenance(index.source) +
-        "</details>";
-    }
   } else {
     content = processingTimes(p.timing || []);
     if (p.controllerTiming?.length)
@@ -578,7 +554,7 @@ function projectView(p, tab, ref) {
     '<div class="two"><section class="panel flow"><div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">' +
     esc(p.summary) +
     "</p>" +
-    provenance(p.source) +
+    (cc ? "" : provenance(p.source)) +
     '</section><section class="panel flow"><div class="eyebrow">Direction</div><h2>Next work</h2><p class="plain">' +
     esc(p.next || "Next step pending.") +
     "</p>" +
@@ -599,7 +575,7 @@ function projectView(p, tab, ref) {
       '</div><p class="plain">' +
       esc(p.scienceReview.text) +
       "</p>" +
-      provenance(p.scienceReview.source) +
+      (cc ? "" : provenance(p.scienceReview.source)) +
       "</div>";
   if (p.iterationSummary && p.iterationSummary !== p.summary)
     h +=
@@ -609,7 +585,7 @@ function projectView(p, tab, ref) {
       '</div><p class="plain">' +
       esc(p.iterationSummary) +
       "</p>" +
-      provenance(p.iterationSource) +
+      (cc ? "" : provenance(p.iterationSource)) +
       "</div>";
   if (!cc && p.papers.length)
     h +=
@@ -779,6 +755,7 @@ function route() {
   let [g, id, tab, ref] = parts;
   const nav=document.querySelector('aside nav');
   nav.hidden=!data;
+  $("#mobile-menu").hidden=!data;
   $("#lock").hidden=$("#refresh").hidden=!data;
   if(window.guestPreviewUrl){URL.revokeObjectURL(window.guestPreviewUrl);window.guestPreviewUrl=null;}
   if(climateGuest){
@@ -991,6 +968,7 @@ async function decryptSnapshot(key, box) {
     }
     record[field] = opened.get(id);
   }
+  for (const model of snapshot.projects || []) await restore(model, "validationPdf", true);
   for (const product of snapshot.productCatalog?.products || []) {
     for (const version of product.versions || []) await restore(version, "pdf", true);
   }
@@ -1006,7 +984,12 @@ async function decryptSnapshot(key, box) {
   return snapshot;
 }
 async function readSnapshot(key) {
-  const res = await fetch(climateGuest?"./climatecheck.json":"./snapshot.json", { cache: "no-store" });
+  if (typeof DecompressionStream === "undefined") {
+    throw Error("This browser cannot open the compressed report. On iPhone, use iOS 16.4 or later.");
+  }
+  // Revalidate the encrypted public file. An unchanged report can use the HTTP
+  // cache on a phone; plaintext and access keys stay out of the cache.
+  const res = await fetch(climateGuest?"./climatecheck.json":"./snapshot.json", { cache: "no-cache" });
   if (!res.ok) throw Error("The encrypted snapshot is unavailable.");
   const box = await res.json();
   let snapshot;
@@ -1209,6 +1192,21 @@ main.addEventListener("submit", async (e) => {
       "The reply could not be processed. Your answer is still in the form.";
   } finally {
     b.disabled = false;
+  }
+});
+const mobileMenu = $("#mobile-menu");
+function mobileNavigation(open) {
+  mobileMenu.setAttribute("aria-expanded", String(open));
+  mobileMenu.textContent = open ? "Close menu" : "Menu";
+}
+mobileMenu.onclick = () => mobileNavigation(mobileMenu.getAttribute("aria-expanded") !== "true");
+$("#portfolio-nav").addEventListener("click", event => {
+  if (event.target.closest("a")) mobileNavigation(false);
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && mobileMenu.getAttribute("aria-expanded") === "true") {
+    mobileNavigation(false);
+    mobileMenu.focus();
   }
 });
 window.addEventListener("hashchange", () => {
