@@ -1746,3 +1746,7 @@ dialog .primary {
 .project-message-history article {border-top:1px solid #d4ded9;padding:.7rem 0}
 .project-message-history p {white-space:pre-wrap;overflow-wrap:anywhere;margin:.25rem 0}
 .project-message-status:empty {display:none}
+.review-spelling {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;margin:.45rem 0;font: .87rem/1.4 system-ui,sans-serif}
+.review-spelling[hidden],.review-spelling span:empty {display:none}
+.review-spelling button {font:inherit}
+.review-spelling .spelling-choices {display:inline-flex;flex-wrap:wrap;gap:.35rem}

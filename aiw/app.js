@@ -648,6 +648,7 @@ function question(p, q) {
     '</a><span class="ref">' +
     esc(q.id) +
     '</span></div>' + DecisionControls.questionText(q) +
+    DownloadHandoff.panel(q) +
     DecisionControls.toggles(!!item || location.hash.endsWith("/" + encodeURIComponent(q.id))) +
     '<form class="answer-form flow"' + (item || location.hash.endsWith("/" + encodeURIComponent(q.id)) ? '' : ' hidden') + '>' +
     DecisionControls.answerFields(q, item?.packet?.answer || "") +
@@ -705,7 +706,7 @@ function inbox() {
   );
   if (!data) return h + lockline();
   h +=
-    deliveries() +
+    deliveries() + DownloadHandoff.history() +
     '<p><a href="#reviewers">Review manuscripts, models, and returned suggestions</a></p>'+
     '<div class="filters"><label>Portfolio<select id="fg"><option value="">Both portfolios</option>' +
     ["climatecheck", "academic"]

@@ -509,7 +509,7 @@
           if(!e.target.closest("a")&&!el.editing&&(!window.getSelection()||window.getSelection().isCollapsed))openEditor(el,"edit");
         });
         display.addEventListener("keydown",e=>{
-          if(!el.editing&&e.key==="Enter"){e.preventDefault();openEditor(el,"edit");}
+          if(!el.editing&&e.key==="Enter"&&!e.target.closest("a")){e.preventDefault();openEditor(el,"edit");}
         });
       }
       tools.append(el.comment);wrap.append(display,rich,tools);
@@ -605,7 +605,7 @@
         el.dirty=false;el.conflict=false;el.pending=null;clearTimeout(timer);retry.hidden=take.hidden=shared.hidden=true;
         notice.textContent="";el.endEdit();renderCell(id);el.editor.hidden=true;el.wrap.focus();
       });
-      retry.hidden=take.hidden=shared.hidden=true;wording.append(notice,shared,retry,take);
+      retry.hidden=take.hidden=shared.hidden=true;wording.append(notice,shared,retry,take,ReadingTools.spelling(el.display));
       function schedule(ms){clearTimeout(timer);timer=setTimeout(save,ms);}
       el.requestSave=()=>{if(!el.conflict)schedule(0);};
       function currentOffset(){
@@ -640,7 +640,8 @@
         if(!el.editing)return;e.preventDefault();document.execCommand("insertText",false,e.clipboardData.getData("text/plain"));
       });
       el.display.addEventListener("drop",e=>e.preventDefault());
-      el.display.addEventListener("blur",()=>{
+      el.display.addEventListener("blur",event=>{
+        if(wording.contains(event.relatedTarget))return;
         if(el.editing&&!el.conflict){
           if(el.dirty)el.requestSave();
           else{el.endEdit();el.wording.hidden=true;if(el.commentForm.hidden)el.editor.hidden=true;}
@@ -659,7 +660,7 @@
           const result=await command(sent);apply(result);el.base=result.changes?.[id]?.version??(sent.base+1);el.editSerial=result.serial;
           el.pending=null;el.dirty=draftText(el.display)!==sent.text;notice.textContent=el.dirty?"Saving newer wording…":"Saved suggestion";
           if(el.dirty)schedule(200);
-          else if(document.activeElement!==el.display){el.endEdit();el.wording.hidden=true;if(el.commentForm.hidden)el.editor.hidden=true;}
+          else if(document.activeElement!==el.display&&!wording.contains(document.activeElement)){el.endEdit();el.wording.hidden=true;if(el.commentForm.hidden)el.editor.hidden=true;}
         }catch(e){
           notice.textContent=e.message||"Waiting to reconnect.";
           if(/Another writer|too old to replay/.test(e.message||"")){
@@ -688,7 +689,7 @@
       try{apply(await command(pendingNote));pendingNote=null;note.value="";el.quote=el.replyTo="";el.context.textContent="";el.commentForm.hidden=true;if(!el.editing&&!el.dirty)el.editor.hidden=true;el.comment.focus();status("Comment saved.");}catch(e){status(e.message);if(/too old to replay/.test(e.message)){pendingNote=null;void sync();}}
       finally{send.disabled=false;note.readOnly=false;}
     });
-    controls.append(send);commentForm.append(label,controls);el.editor.append(dismiss);
+    controls.append(send);commentForm.append(label,ReadingTools.spelling(note),controls);el.editor.append(dismiss);
   }
   $("name").addEventListener("change",()=>{for(const cell of cells.values())if(cell.dirty)cell.requestSave?.();});
   window.addEventListener("beforeunload",e=>{if(writes.size||[...cells.values()].some(c=>c.dirty||c.note?.value)){e.preventDefault();e.returnValue="";}});

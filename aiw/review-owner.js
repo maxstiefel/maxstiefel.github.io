@@ -1,4 +1,11 @@
 /* The owner's reader and the separately keyed, single-document review exchange. */
+function offlineReviewerPage(template,reader,words,envelope) {
+  const marker='<template id="review-tools"></template>', payload='id="review-envelope">null</script>';
+  if(!template.includes(marker)||!template.includes(payload))throw Error("Refresh the Observatory before preparing the offline copy.");
+  const dictionary='<script type="application/json" id="review-english-words">'+JSON.stringify(words).replaceAll("<","\\u003c")+'</script>';
+  return template.replace(marker,()=>dictionary+'<script>'+reader.replace(/<\/script/gi,"<\\/script")+'</script>')
+    .replace(payload,()=>'id="review-envelope">'+JSON.stringify(envelope)+'</script>');
+}
 window.ReviewerOwner = (() => {
   let context, listener = false, openCount = 0;
   const html = value => String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -285,10 +292,15 @@ window.ReviewerOwner = (() => {
         const envelope=await context.crypt(k,{reviewId,document:doc.id,title:doc.title,kind:doc.kind,revision:doc.revision,grant,blocks},"review-package");
         const response=await fetch("./reviewer.html",{cache:"no-store"});
         if(!response.ok)throw Error("The reviewer reader is unavailable.");
-        const template=await response.text(),marker='id="review-envelope">null</script>';
-        if(!template.includes(marker)) throw Error("The reviewer reader could not be verified.");
+        const template=await response.text();
         const slug=doc.id.replace(/[^a-z0-9-]/gi,"-")+"-"+reviewId.slice(0,8);
-        const docText=template.replace(marker,'id="review-envelope">'+JSON.stringify(envelope)+'</script>');
+        // A downloaded edition carries the reader and its dictionary for offline use.
+        const [reader,words]=await Promise.all(["reading-tools.js","review-spelling-en.txt"].map(async name=>{
+          const asset=await fetch("./"+name,{cache:"no-cache"});
+          if(!asset.ok)throw Error("The offline review tools are unavailable. Try preparing the copy again.");
+          return asset.text();
+        }));
+        const docText=offlineReviewerPage(template,reader,words,envelope);
         keyView.replaceChildren(node("p","Send the reviewer HTML file and its key separately. The reviewer opens the file in their browser, then returns an encrypted feedback file."));
         keyView.append(button("Download reviewer HTML",()=>download(slug+"-review.html",docText,"text/html")),
                        button("Download separate key",()=>download(slug+"-key.txt",shareKey+"\n","text/plain")));

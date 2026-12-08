@@ -4,6 +4,10 @@
 <title>Document review · AIW Observatory</title>
 <style>
 :root{font:16px/1.55 system-ui,sans-serif;color:#1f353a;background:#edf3f3;color-scheme:light}*{box-sizing:border-box}body{margin:0}header{background:#123841;color:#fff;padding:14px max(18px,calc((100vw - 920px)/2));font-weight:650}main{max-width:930px;margin:auto;padding:20px 16px 5rem}section,.paper{background:white;border:1px solid #c8d7d8;border-radius:10px;padding:clamp(16px,3vw,34px);margin-bottom:1rem}h1,h2,h3{line-height:1.23}h1{font-size:clamp(1.5rem,4vw,2.25rem)}input,textarea,button,select{font:inherit}button,select,input{max-width:100%}button,.file{border:1px solid #52716e;background:#f5f9f8;padding:.44rem .8rem;border-radius:5px;cursor:pointer;color:#163f40}button.strong{background:#155e5a;color:white}button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #398877}textarea,input[type=text],input[type=password]{width:100%;padding:.5rem;border:1px solid #78918e;border-radius:4px;background:#fff;color:#162f33}textarea{min-height:6rem}label{display:block;margin:.5rem 0}.tools{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.paper{font:1.04rem/1.65 Georgia,serif}.passage{padding:.6em .2em;border-bottom:1px solid #e1e9e7;overflow-wrap:anywhere}.passage>p,.passage>pre,ins,del{white-space:pre-wrap}.passage pre{overflow:auto;font-size:.84rem}.passage button,.editbox,.tools{font: .9rem/1.4 system-ui,sans-serif}.editbox{padding:1rem;border-left:3px solid #4c8280;background:#f4f8f7;margin:1rem 0}.comparison{border-collapse:collapse;width:auto;max-width:100%;font: .94rem/1.4 system-ui,sans-serif}.comparison td,.comparison th{text-align:left;padding:.45rem .8rem;border-bottom:1px solid #dae5e0}.comparison th{background:#edf4f1}.comparison td+td{text-align:right;font-variant-numeric:tabular-nums}ins{background:#e1f3eb;color:#144c38}del{background:#f8e5e4;color:#792d2b}.muted{color:#52696c}.tools label{margin:0}.saved{font-weight:650;color:#215f55}[hidden]{display:none!important}#message{position:sticky;bottom:0;background:#183e44;color:white;padding:.5rem 1rem;max-width:930px;margin:auto}#message:empty{display:none}
+.review-spelling {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;margin:.45rem 0;font: .87rem/1.4 system-ui,sans-serif}
+.review-spelling[hidden],.review-spelling span:empty {display:none}
+.review-spelling button {font:inherit}
+.review-spelling .spelling-choices {display:inline-flex;flex-wrap:wrap;gap:.35rem}
 </style></head><body><header>AIW Observatory · Private review</header><main>
 <section id="gate"><h1>Open your review copy</h1><p>Use the separate key supplied with this document.</p>
 <label>Reviewer key<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
@@ -15,6 +19,7 @@
 <button class="strong" id="export" type="button">Download feedback file</button></div><p id="count" aria-live="polite"></p>
 <p class="muted">Send the downloaded .aiwreview file to the person who invited you. They decide which suggestions to incorporate.</p></section>
 <article class="paper" id="paper"></article></div></main><p id="message" role="status"></p>
+<template id="review-tools"></template>
 <script type="application/json" id="review-envelope">null</script>
 <script>
 "use strict";
@@ -77,13 +82,13 @@ function draw(block){
  const previous=changes.get(block.id);
  if(block.editable){
    const label=make("label"),revise=make("input");revise.type="checkbox";revise.checked=previous?.after!=null;label.append(revise,document.createTextNode(" Suggest a text replacement"));
-   const replacementLabel=make("label","Proposed passage"),replacement=make("textarea");replacement.maxLength=80000;replacement.value=previous?.after??block.text;replacementLabel.append(replacement);replacementLabel.hidden=!revise.checked;
+   const replacementLabel=make("label","Proposed passage"),replacement=make("textarea");replacement.maxLength=80000;replacement.value=previous?.after??block.text;replacementLabel.append(replacement);const spellReplacement=ReadingTools.spelling(replacement);replacementLabel.hidden=spellReplacement.hidden=!revise.checked;
    const preview=make("div");Object.assign(el,{revise,replacementLabel,replacement,preview});
    if(previous?.after!=null){const old=make("p"),next=make("p");old.append(make("del",block.text));next.append(make("ins",previous.after||"[Delete passage]"));preview.append(old,next);}
-   box.append(label,replacementLabel,preview);revise.onchange=()=>edit(block,el);replacement.oninput=()=>edit(block,el);
+   box.append(label,replacementLabel,spellReplacement,preview);revise.onchange=()=>{spellReplacement.hidden=!revise.checked;edit(block,el);};replacement.oninput=()=>edit(block,el);
  }
  const label=make("label",review.kind==="model"?"Comment on this part of the model":"Comment"),comment=make("textarea");
- comment.value=previous?.comment??"";comment.maxLength=12000;el.comment=comment;label.append(comment);box.append(label);comment.oninput=()=>edit(block,el);
+ comment.value=previous?.comment??"";comment.maxLength=12000;el.comment=comment;label.append(comment);box.append(label,ReadingTools.spelling(comment));comment.oninput=()=>edit(block,el);
  toggle.onclick=()=>{el.open=!el.open;refreshPassage(block);if(el.open)comment.focus();};
  container.append(toggle,box);$("paper").append(container);elements.set(block.id,el);refreshPassage(block);
  if(block.kind==="heading"){const option=make("option",block.text);option.value=block.id;$("sections").append(option);}

@@ -55,7 +55,7 @@ const ModelAnnotations = (() => {
     const cancelReply=button("Cancel reply",()=>{reply=null;syncComposer();});
     const nav=el("a","Open full discussion");nav.href=doc.discussionUrl;
     mode.append(submit,cancelReply);
-    form.append(nameLabel,noteLabel,mode);dlg.append(head,context,threads,form,status,nav);
+    form.append(nameLabel,noteLabel,ReadingTools.spelling(note),mode);dlg.append(head,context,threads,form,status,nav);
     if(owner)name.value="Max Stiefel";
     const refreshName=owner ? ()=>{} : ReviewerDisplayName.bind(name,"model-reviewer:"+doc.id);
     let armed=false,selectionAnchor=null,chosen=null,reply=null,lastOp=null,serial=-1,revision="",running=false,timer=0,refreshing=false,posted=false;
