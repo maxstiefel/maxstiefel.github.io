@@ -1730,6 +1730,8 @@ dialog .primary {
 .decision-explanation dd {margin:.1rem 0 0;overflow-wrap:anywhere}
 .decision-options {margin:0;padding:0;border:0;min-width:0;display:grid;gap:.38rem}
 .decision-options legend {padding:0;margin-bottom:.35rem;font-weight:650}
+.decision-options fieldset {margin:0;padding:.5rem 0;border:0;display:grid;gap:.3rem;min-width:0}
+.decision-options fieldset legend {font-size:.88rem;color:#315d4e}
 .answer-form label.decision-option {display:flex;align-items:baseline;gap:.6rem;font-weight:450;cursor:pointer;line-height:1.45;border:1px solid #d1dfd8;border-radius:.4rem;padding:.46rem .67rem}
 .answer-form .decision-option input {flex:none;width:1rem;height:1rem;margin:0;accent-color:#21644e;align-self:flex-start;margin-top:.16rem}
 .decision-option:has(:checked) {background:#eaf4ee;border-color:#689d80}

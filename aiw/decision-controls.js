@@ -11,10 +11,17 @@ const DecisionControls = (() => {
     if (!options.length) return '<label>Your answer<textarea required maxlength="10000" placeholder="Write your decision and any conditions.">'+esc(saved)+'</textarea></label>';
     const selected=q.multipleChoices?saved.split("\n"):[saved];
     const matched=!!saved && selected.every(line=>options.some(o=>o.label===line));
-    const choices=options.map(o=>
-      '<label class="decision-option"><input type="'+(q.multipleChoices?'checkbox':'radio')+'" name="decision-choice" value="'+esc(o.label)+'"'+(matched&&selected.includes(o.label)?' checked':'')+'><span>'+
-      esc(o.label)+(o.recommended?' <b class="decision-recommended">Recommended</b>':'')+'</span></label>').join('');
-    return '<fieldset class="decision-options"><legend>'+(q.multipleChoices?'Select all that apply':'Choose an answer')+'</legend>'+choices+
+    function optionInput(o,type,name) {
+      return '<label class="decision-option"><input type="'+type+'" name="'+name+'" value="'+esc(o.label)+'"'+
+        (matched&&selected.includes(o.label)?' checked':'')+'><span>'+esc(o.label)+
+        (o.recommended?' <b class="decision-recommended">Recommended</b>':'')+'</span></label>';
+    }
+    const groups=[...new Set(options.map(o=>o.group).filter(Boolean))];
+    const choices=groups.length ? groups.map((group,i)=>
+      '<fieldset><legend>'+esc(group)+'</legend>'+options.filter(o=>o.group===group).map(o=>optionInput(o,'radio','decision-item-'+i)).join('')+'</fieldset>').join('') :
+      options.map(o=>optionInput(o,q.multipleChoices?'checkbox':'radio','decision-choice')).join('');
+    const instruction=groups.length?'Choose an answer for each item':q.multipleChoices?'Select all that apply':'Choose an answer';
+    return '<fieldset class="decision-options"><legend>'+instruction+'</legend>'+choices+
       '<label class="decision-option"><input type="'+(q.multipleChoices?'checkbox':'radio')+'" name="decision-choice" data-custom value=""'+(saved&&!matched?' checked':'')+'><span>Custom response</span></label></fieldset>'+
       '<label>Your response<textarea required maxlength="10000" placeholder="Select an option or write your own response. You can add conditions here.">'+esc(saved)+'</textarea></label>';
   }
