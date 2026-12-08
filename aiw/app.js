@@ -69,7 +69,15 @@ let data = null,
   pending = new Map();
 const records = () => data?.projects || [];
 const rows = (g) => records().filter((p) => p.group === g);
-const questions = (p) => p.questions || [];
+const acceptedAnswers = new Set(["queued","written","already_written","archived"]);
+function questions(p) {
+  const receipts = Object.values(data?.delivery || {}).filter(r => r.group===p.group && r.project===p.id && acceptedAnswers.has(r.status));
+  return (p.questions || []).filter(q => {
+    const item=pending.get(qkey(p,q));
+    const localStatus=data?.delivery?.[item?.packet?.ticket]?.status || item?.status;
+    return !acceptedAnswers.has(localStatus) && !receipts.some(r => r.id===q.id && r.revision===q.revision);
+  });
+}
 const allQuestions = () =>
   records().flatMap((p) => questions(p).map((q) => ({ p, q })));
 const date = (s) => {
@@ -496,6 +504,7 @@ function projectView(p, tab, ref) {
           ]
         : [["articles", "Articles"]]),
       ["questions", "Questions (" + questions(p).length + ")"],
+      ["messages", "Message project"],
     ];
   if (!opts.some(([k]) => k === tab)) tab = "progress";
   let h =
@@ -519,6 +528,7 @@ function projectView(p, tab, ref) {
     "</select>" +
     heading(titles[p.group], p.name, date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
+  if (tab === "messages") return h + ProjectMessages.panel(p);
   if (tab === "reviewers") return h + ReviewerOwner.panel(data.reviewDocuments||[],p.group,p.id);
   if (tab === "guide") {
     return h+guideBriefLinks(p)+modelGuide(p);
@@ -637,21 +647,22 @@ function question(p, q) {
     esc(p.name) +
     '</a><span class="ref">' +
     esc(q.id) +
-    '</span></div><h3 class="plain">' +
-    esc(q.text) +
-    "</h3><details " +
-    (item || location.hash.endsWith("/" + encodeURIComponent(q.id))
-      ? "open"
-      : "") +
-    '><summary>Answer question</summary><form class="answer-form flow"><label>Your answer<textarea required maxlength="10000" placeholder="Write your decision and any conditions.">' +
-    esc(item?.packet?.answer || "") +
-    '</textarea></label><div class="actions"><button class="primary" type="submit">Send answer</button><span class="meta">Uses the project’s current question reference.</span></div><div class="reply-status state" role="status">' +
+    '</span></div>' + DecisionControls.questionText(q) +
+    DecisionControls.toggles(!!item || location.hash.endsWith("/" + encodeURIComponent(q.id))) +
+    '<form class="answer-form flow"' + (item || location.hash.endsWith("/" + encodeURIComponent(q.id)) ? '' : ' hidden') + '>' +
+    DecisionControls.answerFields(q, item?.packet?.answer || "") +
+    '<div class="actions"><button class="primary" type="submit">Send answer</button><span class="meta">Uses the project’s current question reference.</span></div><div class="reply-status state" role="status">' +
     esc(desc[delivery] || "") +
-    '</div><div class="relay-actions"></div></form></details></article>'
+    '</div><div class="relay-actions"></div></form></article>'
   );
 }
 function deliveries() {
-  const items = Object.values(data.delivery || {}).sort((a, b) =>
+  const combined = {...data.delivery};
+  for (const item of pending.values()) {
+    if (acceptedAnswers.has(item.status) && !combined[item.packet.ticket])
+      combined[item.packet.ticket]={...item.packet,status:item.status,updatedAt:item.updatedAt};
+  }
+  const items = Object.values(combined).sort((a, b) =>
     String(b.updatedAt).localeCompare(String(a.updatedAt)),
   );
   if (!items.length) return "";
@@ -873,6 +884,7 @@ function route() {
   };
   if(g==="products")wireProducts(id);
   ReviewerOwner.bind({docs:data?.reviewDocuments||[],key:secret,crypt,decrypt});
+  if(p && tab==="messages")ProjectMessages.bind(p);
   if(g==="overview")IterationTimeline.mount($("#iteration-timeline"),data.iterationTimeline);
   if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
   if(g==="methods" && data)wireMethods();
@@ -923,6 +935,17 @@ async function persist() {
     announce("This browser could not save the encrypted reply draft.");
   }
 }
+async function refreshAnswerReceipts(snapshot) {
+  const key = secret;
+  try {
+    const {delivery}=await ObservatoryOwnerCommand({action:"answer.receipts"});
+    if (secret!==key || data!==snapshot) return false;
+    const openRevisions=()=>allQuestions().map(({p,q})=>qkey(p,q)).join("\n");
+    const previous=openRevisions();
+    Object.assign(snapshot.delivery ||= {},delivery);
+    return previous!==openRevisions();
+  } catch { return false; }
+}
 async function unlock(s) {
   s = s.trim();
   if (!/^[A-Za-z0-9_-]{43}$/.test(s))
@@ -944,6 +967,11 @@ async function unlock(s) {
   $("#unlock").close();
   $("#unlock-form").reset();
   route();
+  if (!climateGuest) void refreshAnswerReceipts(snapshot).then(changed=>{
+    if (!changed || data!==snapshot) return;
+    $("#inbox-count").textContent=allQuestions().length;
+    if (["","#overview","#inbox","#academic","#climatecheck"].includes(location.hash) || location.hash.includes("/questions")) route();
+  });
 }
 async function decryptSnapshot(key, box) {
   if (box?.v === 1) return decrypt(key, box, "snapshot");
@@ -1016,6 +1044,29 @@ async function decryptSnapshot(key, box) {
   opened.clear();
   return snapshot;
 }
+async function ObservatoryOwnerCommand(packet) {
+  const key=secret;
+  if (!key || climateGuest) throw Error("Open your owner workspace to use this action.");
+  const nonce=crypto.randomUUID();
+  const box=await crypt(key,{...packet,nonce,issued:Math.floor(Date.now()/1000)},"owner-action");
+  async function send(origin) {
+    const response=await fetch(origin+"/v1/owner-actions",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(box),credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
+    if (!response.ok) throw Error("The Observatory receiver is offline. Please retry.");
+    const reply=await decrypt(key,await response.json(),"owner-result");
+    if (reply.nonce!==nonce) throw Error("The response could not be matched to this request.");
+    return reply.result;
+  }
+  let result;
+  if (location.origin==="http://127.0.0.1:48762") result=await send(location.origin);
+  else {
+    const link=data?.reviewDocuments?.find(d=>d.authorUrl)?.authorUrl;
+    if (!link) throw Error("Refresh the owner workspace to connect to the receiver.");
+    result=await ReviewGateway(new URLSearchParams(new URL(link).hash.slice(1)))(send);
+  }
+  if (result.error) throw Object.assign(Error(result.error),{ownerResponse:true});
+  return result;
+}
 async function readSnapshot(key) {
   if (typeof DecompressionStream === "undefined") {
     throw Error("This browser cannot open the compressed report. On iPhone, use iOS 16.4 or later.");
@@ -1044,6 +1095,8 @@ $("#refresh").onclick = async (e) => {
     const latest = await readSnapshot(key);
     if (secret !== key) return;
     data = latest;
+    if (!climateGuest) await refreshAnswerReceipts(latest);
+    if (secret!==key) return;
     route();
     announce("Showing the snapshot from " + time(latest.generatedAt) + ".");
   } catch (error) {
@@ -1058,7 +1111,8 @@ main.addEventListener("input", (e) => {
   const project = records().find(
     (p) => p.id === card.dataset.project && p.group === card.dataset.group,
   );
-  const q = questions(project).find((q) => q.id === card.dataset.ref);
+  const q = project && questions(project).find((q) => q.id === card.dataset.ref);
+  if (!q) return;
   const k = qkey(project, q),
     answer = e.target.value;
   if (!answer.trim()) pending.delete(k);
@@ -1161,12 +1215,13 @@ main.addEventListener("submit", async (e) => {
     p = records().find(
       (x) => x.group === el.dataset.group && x.id === el.dataset.project,
     ),
-    q = questions(p).find((x) => x.id === el.dataset.ref),
+    q = p && questions(p).find((x) => x.id === el.dataset.ref),
     answer = $("textarea", form).value.trim(),
     info = $(".reply-status", form),
     actions = $(".relay-actions", form),
     b = $("button[type=submit]", form);
-  if (!answer) return;
+  if (!q || !answer || b.disabled) return;
+  const ownerKey = secret;
   if (/^### /m.test(answer) || answer.includes("<!-- MAX_MESSAGE_")) {
     info.textContent =
       "Use plain paragraphs. The project ledger reserves third-level headings and message markers.";
@@ -1191,35 +1246,24 @@ main.addEventListener("submit", async (e) => {
     const box = await crypt(secret, packet, "answer");
     pending.set(k, { packet, status: "prepared" });
     await persist();
-    info.textContent = "Contacting the laptop receiver…";
-    let response;
+    info.textContent = "Sending your answer…";
+    let result;
     try {
-      response = await fetch("http://127.0.0.1:48762/answer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(box),
-        signal: AbortSignal.timeout(4500),
-      });
-    } catch {}
-    if (!response) {
-      relayLink(box, actions, info);
+      result=await ObservatoryOwnerCommand({...packet,action:"answer.submit"});
+    } catch(error) {
+      if(error.ownerResponse)info.textContent=error.message;
+      else relayLink(box, actions, info);
       return;
     }
-    const result = await response.json();
-    if (!response.ok) {
-      info.textContent =
-        result.message || "Delivery failed. Refresh before retrying.";
-      if (response.status >= 500) relayLink(box, actions, info);
-      return;
-    }
-    pending.set(k, { packet, status: result.status });
+    if (!acceptedAnswers.has(result.status)) throw Error("Unconfirmed answer");
+    if (secret!==ownerKey || !data || climateGuest) return;
+    const updatedAt = new Date().toISOString();
+    pending.set(k,{packet,status:result.status,updatedAt});
+    data.delivery ||= {};
+    data.delivery[packet.ticket]={group:p.group,project:p.id,id:q.id,revision:q.revision,status:result.status,updatedAt};
     await persist();
-    info.textContent =
-      result.status === "queued"
-        ? "Queued for the Studio. Receipt " + packet.ticket.slice(0, 8) + "."
-        : "Recorded in the project ledger. Receipt " +
-          packet.ticket.slice(0, 8) +
-          ".";
+    route();
+    announce(result.status==="queued"?"Answer queued for the Studio.":"Answer recorded in the project ledger.");
   } catch {
     info.textContent =
       "The reply could not be processed. Your answer is still in the form.";

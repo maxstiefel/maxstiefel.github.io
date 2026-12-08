@@ -1721,3 +1721,26 @@ dialog .primary {
   .iteration-project small {text-align:right; font-size:.7rem;}
   .iteration-focused > .iteration-project {border-left:0; padding-left:.2rem;}
 }
+
+.decision-tools {display:flex;flex-wrap:wrap;gap:.55rem}
+.decision-tools button[aria-expanded="true"] {border-color:#588573;background:#e9f4ed;color:#124633}
+.decision-explanation {padding:.8rem 1rem;border-inline-start:3px solid #679883;background:#f3f8f5;border-radius:0 .4rem .4rem 0}
+.decision-explanation dl {margin:0;display:grid;gap:.65rem}
+.decision-explanation dt {font-size:.82rem;font-weight:700;color:#315d4e}
+.decision-explanation dd {margin:.1rem 0 0;overflow-wrap:anywhere}
+.decision-options {margin:0;padding:0;border:0;min-width:0;display:grid;gap:.38rem}
+.decision-options legend {padding:0;margin-bottom:.35rem;font-weight:650}
+.answer-form label.decision-option {display:flex;align-items:baseline;gap:.6rem;font-weight:450;cursor:pointer;line-height:1.45;border:1px solid #d1dfd8;border-radius:.4rem;padding:.46rem .67rem}
+.answer-form .decision-option input {flex:none;width:1rem;height:1rem;margin:0;accent-color:#21644e;align-self:flex-start;margin-top:.16rem}
+.decision-option:has(:checked) {background:#eaf4ee;border-color:#689d80}
+.decision-recommended {display:inline-block;font-size:.72rem;background:#dcefe1;color:#225239;border-radius:.3rem;padding:.04rem .36rem;white-space:nowrap}
+.question .answer-form[hidden],.question .decision-explanation[hidden]{display:none}
+
+.project-messages form {display:grid;gap:.55rem;margin:1rem 0}
+.project-messages label {font-weight:600}
+.project-messages textarea {width:100%;padding:.65rem;font:inherit;border:1px solid #9cafaa;border-radius:.35rem;resize:vertical}
+.project-messages form button {justify-self:start}
+.project-message-history {margin-top:.75rem}
+.project-message-history article {border-top:1px solid #d4ded9;padding:.7rem 0}
+.project-message-history p {white-space:pre-wrap;overflow-wrap:anywhere;margin:.25rem 0}
+.project-message-status:empty {display:none}
