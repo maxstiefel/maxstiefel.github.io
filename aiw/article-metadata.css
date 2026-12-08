@@ -1,0 +1,24 @@
+.article-metadata {
+  --metadata-ink: #23483c;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .5rem clamp(1rem, 2vw, 2rem);
+  align-items: start;
+  font: .87rem/1.5 system-ui, sans-serif;
+  color: var(--metadata-ink);
+  border-block: 1px solid #d5e1d9;
+  margin: .65rem 0 1.1rem;
+  padding: .7rem 0 .45rem;
+}
+.article-metadata .article-word-counts {display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: 0;}
+.article-metadata dt, .article-metadata .proposed-journals > p {margin: 0; font-size: .76rem; font-weight: 620; color: #52695c;}
+.article-metadata .article-word-counts dd {margin: .05rem 0 0; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap;}
+.article-metadata .journal-list {display: flex; flex-wrap: wrap; gap: .12rem .8rem; list-style: none; margin: .06rem 0 0; padding: 0;}
+.article-metadata .journal-list li + li {margin: 0;}
+.article-metadata .journal-list a {color: var(--metadata-ink); text-underline-offset: .17em; text-decoration-color: #9cb5a4;}
+.article-metadata details {grid-column: 1 / -1; padding: 0; margin: 0; border: 0; background: transparent;}
+.article-metadata summary {color: #465f50; font: inherit; font-size: .79rem; cursor: pointer; padding: .2rem 0; width: fit-content;}
+.article-metadata .journal-fits {margin: .65rem 0;}
+.article-metadata .journal-fits dd {margin: .05rem 0 .48rem;}
+.article-metadata details p {margin: .48rem 0; color: #52695c;}
+@media(max-width:680px){.article-metadata {grid-template-columns: minmax(0,1fr); gap: .4rem;}.article-metadata .journal-list {gap: .16rem .7rem;}}

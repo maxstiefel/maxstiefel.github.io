@@ -555,6 +555,10 @@
         if(!present.has(id)){el.wrap.remove();el.sectionLink?.remove();cells.delete(id);}
       }
       build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);
+      if(!climate){
+        const metadata=articleMetadata(v.articleMetadata);
+        $("edition-metadata").replaceChildren(...(metadata?[metadata]:[]));
+      }
     }
     else for(const id of (changed?[...cells.keys()]:Object.keys(v.changes||{})))renderCell(id);
     if(v.blocks||v.changes)updateActivity();

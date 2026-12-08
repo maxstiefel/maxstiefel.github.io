@@ -1578,3 +1578,146 @@ dialog .primary {
 .located-annotation {animation:show-annotation 2.4s ease-out}
 @keyframes show-annotation {0%,55% {background-color:#e1f2c9;outline:2px solid #638b54;outline-offset:3px}100%{background-color:transparent;outline-color:transparent}}
 @media(prefers-reduced-motion:reduce){.located-annotation{animation:none;outline:2px solid #638b54;outline-offset:3px}}
+
+#iteration-timeline {
+  --project-width: clamp(9rem, 21%, 16rem);
+  --iteration-dot-size: 15px;
+  --timeline-columns: var(--project-width) repeat(7, minmax(0, 1fr));
+  margin-top: 1.45rem;
+  padding: clamp(1rem, 2.5vw, 1.8rem);
+  scroll-margin-top: 1rem;
+}
+.iteration-header, .iteration-expanded-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: .8rem 1.5rem;
+}
+.iteration-range, .iteration-help, .iteration-project small, .iteration-picker-label, .iteration-event-meta {
+  color: var(--muted);
+}
+.iteration-range {margin-top: .32rem; font-size: .9rem;}
+.iteration-picker-label {display: grid; gap: .22rem; font-size: .78rem; font-weight: 650;}
+.iteration-picker {
+  max-width: 18rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: .45rem .6rem;
+  background: white;
+  color: var(--ink);
+  font-size: .87rem;
+}
+.iteration-help {margin: .8rem 0 1rem; font-size: .88rem;}
+.iteration-legend {display:inline-flex; align-items:center; gap:.35rem; margin-left:.65rem; font-size:.78rem;}
+.iteration-legend i {width:.55rem; height:.55rem; border:1.5px solid currentColor; border-radius:50%;}
+.iteration-axis, .iteration-lane {display: grid; grid-template-columns: var(--timeline-columns);}
+.iteration-axis {
+  align-items: end;
+  border-bottom: 1px solid #b8cdc6;
+  color: var(--muted);
+  font-size: .72rem;
+}
+.iteration-axis-project, .iteration-date {padding: .35rem .2rem;}
+.iteration-axis-project {align-self: center; font-weight: 650;}
+.iteration-date {display: grid; justify-items: center; gap: .12rem; font-variant-numeric: tabular-nums;}
+.iteration-date b {color: var(--ink); font-size: .86rem;}
+.iteration-lane {--mark:#207657; border-bottom: 1px solid #e0e8e4;}
+.iteration-lane[data-portfolio=academic] {--mark:#6c598e;}
+.iteration-project {
+  min-width: 0;
+  align-self: stretch;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  gap: .18rem;
+  padding: .55rem .55rem .55rem .2rem;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+.iteration-project strong {font-weight: 660; line-height: 1.2;}
+.iteration-project small {font-size: .74rem; line-height: 1.3; font-weight: 450;}
+.iteration-project:hover strong, .iteration-project:focus-visible strong {text-decoration: underline; text-underline-offset:.15em;}
+.iteration-day {
+  position: relative;
+  isolation: isolate;
+  border-left: 1px solid #e4ebe8;
+  min-width: 0;
+  min-height: max(1.65rem, var(--iteration-height, 0px));
+  background-image: linear-gradient(#dce6df, #dce6df);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 1px;
+}
+.iteration-day:nth-child(odd) {background-color:#f7faf8;}
+.iteration-dot, .iteration-dot:hover {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  left: var(--iteration-x);
+  top: calc(50% + var(--iteration-y, 0px));
+  transform: translate(-50%, -50%);
+  width: var(--iteration-hit);
+  height: var(--iteration-hit);
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--mark);
+}
+.iteration-dot::after {content:""; width:var(--iteration-mark); height:var(--iteration-mark); box-sizing:border-box; border-radius:50%; background:currentColor;}
+.iteration-dot.iteration-interrupted::after {background:white; border:1px solid currentColor;}
+.iteration-dot:hover::after, .iteration-dot[aria-describedby]::after {box-shadow: 0 0 0 2px white, 0 0 0 3px currentColor;}
+.iteration-dot:focus-visible {outline-offset: 0; z-index:1;}
+.iteration-focused {background-color:#f1f6f3;}
+.iteration-focused > .iteration-project {border-left: 3px solid var(--mark); padding-left: .55rem;}
+.iteration-expanded {grid-column: 1 / -1; padding: 1rem clamp(.7rem, 2vw, 1.3rem) 1.15rem; min-width:0;}
+.iteration-expanded-head {margin-bottom: .65rem; align-items:center;}
+.iteration-expanded-head h3 {font-size:1.03rem;}
+.iteration-expanded-head a {font-size:.83rem; font-weight:600;}
+.iteration-step-list {list-style:none; margin:0; padding:0;}
+.iteration-step-list > li {border-top:1px solid #d7e2da; padding:.75rem 0; margin:0;}
+.iteration-step-list > li:last-child {padding-bottom:0;}
+.iteration-event-meta {display:flex; flex-wrap:wrap; align-items:baseline; gap:.1rem .7rem; font-size:.76rem; line-height:1.45;}
+.iteration-status {font-weight:650;}
+.iteration-event-title {display:block; margin-top:.2rem; font-size:.94rem; overflow-wrap:anywhere;}
+.iteration-detail {margin-top:.18rem; font-size:.87rem; overflow-wrap:anywhere; white-space:pre-line;}
+.iteration-popover {
+  position: fixed;
+  z-index: 20;
+  padding: .8rem 1rem;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 16px));
+  max-height: min(42dvh, 21rem);
+  overflow: auto;
+  border: 1px solid #b8ccc0;
+  border-radius: .65rem;
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 8px 25px rgba(18,52,40,.16);
+}
+.iteration-visually-hidden {
+  position:absolute; width:1px; height:1px; overflow:hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+@media (max-width: 850px) {
+  #iteration-timeline {--project-width: clamp(7.5rem, 24%, 11rem); --iteration-dot-size:13px;}
+}
+@media (max-width: 640px) {
+  #iteration-timeline {--timeline-columns: repeat(7, minmax(0, 1fr));}
+  .iteration-header {flex-wrap:wrap;}
+  .iteration-picker-label {max-width:100%;}
+  .iteration-picker {max-width:100%;}
+  .iteration-axis-project {display:none;}
+  .iteration-project {
+    grid-column:1 / -1; flex-direction:row; justify-content:space-between; align-items:baseline;
+    padding:.55rem .2rem .35rem; gap:.45rem;
+  }
+  .iteration-project strong {font-size:.86rem;}
+  .iteration-project small {text-align:right; font-size:.7rem;}
+  .iteration-focused > .iteration-project {border-left:0; padding-left:.2rem;}
+}

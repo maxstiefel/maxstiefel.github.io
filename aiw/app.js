@@ -191,6 +191,7 @@ function overview() {
     portfolioCard("academic") +
     "</div>";
   if (data) {
+    h += '<section id="iteration-timeline" class="panel" aria-labelledby="iteration-title"></section>';
     h +=
       '<div class="utility-links"><a href="#usage">' +
       icon("usage") +
@@ -364,6 +365,7 @@ function paper(a,p) {
     '<article class="paper flow"><h3>' +
     esc(a.title) +
     "</h3>" +
+    (articleMetadata(doc?.articleMetadata)?.outerHTML || "") +
     (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare academic review</button></div>':"") +
     pill(a.abstractKind || "Abstract", "plum") +
     '<p class="plain">' +
@@ -768,6 +770,7 @@ function wireModelAnnotations(group,id,tab,ref) {
   ModelAnnotations.bind({main:scope,doc,route:page,title,edition:(edition||data.generatedAt).slice(0,100),pick:ref==="discuss",owner:!climateGuest});
 }
 function route() {
+  IterationTimeline.unmount();
   ModelAnnotations.clear();
   closeBriefPreview();
   let parts;
@@ -870,6 +873,7 @@ function route() {
   };
   if(g==="products")wireProducts(id);
   ReviewerOwner.bind({docs:data?.reviewDocuments||[],key:secret,crypt,decrypt});
+  if(g==="overview")IterationTimeline.mount($("#iteration-timeline"),data.iterationTimeline);
   if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
   if(g==="methods" && data)wireMethods();
   wireResearchViews();
