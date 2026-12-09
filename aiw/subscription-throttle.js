@@ -55,6 +55,7 @@ window.SubscriptionThrottle = (() => {
         }
         status.textContent = reading.pending ? "Your change is queued. The companion retries after the Studio reconnects." :
           reading.studio === null ? "Refresh after the Studio reconnects." :
+          reading.studioReady === false ? "The Studio is adopting a verified controller update. Subscription changes will open when its active research calls finish." :
           [reading.laptop, reading.studio].some(r => r?.mode === "anthropic_unpaced") ?
             "To end the current manual setting at the next weekly reset, select Personal Anthropic and choose Start throttle." : "";
       } catch (err) {
