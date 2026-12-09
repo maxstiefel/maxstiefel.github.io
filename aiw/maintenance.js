@@ -25,25 +25,25 @@ window.AIMaintenance = (() => {
   }
 
   function report(container, text) {
-    for (const raw of text.split(/\n+/)) {
-      const line = raw.trim();
-      if (!line) continue;
-      const heading = /^#{1,6}\s|^\*\*[^*]+\*\*$/.test(line);
-      const row = document.createElement(heading ? "h3" : "p");
-      // Render only literal text and local project links from an automated report.
-      const clean = line.replace(/^#{1,6}\s+/, "").replace(/\*\*/g, "");
-      const links = /\[([^\]\n]{1,180})\]\((#(?:academic|climatecheck)\/[a-z0-9_-]+)\)/g;
-      let end = 0;
-      for (const match of clean.matchAll(links)) {
-        row.append(clean.slice(end, match.index));
-        const anchor = element("a", match[1]);
-        anchor.href = match[2];
-        row.append(anchor);
-        end = match.index + match[0].length;
+    const prose=document.createElement("section");
+    prose.className="report-prose";
+    prose.innerHTML=reviewText(text);
+    const walker=document.createTreeWalker(prose,NodeFilter.SHOW_TEXT),nodes=[];
+    while(walker.nextNode())nodes.push(walker.currentNode);
+    for(const item of nodes){
+      if(item.parentElement.closest("a, code"))continue;
+      const pattern=/\[([^\]\n]{1,180})\]\((#(?:academic|climatecheck)\/[a-z0-9_-]+)\)/g;
+      const links=[...item.data.matchAll(pattern)];
+      if(!links.length)continue;
+      const fragment=document.createDocumentFragment();
+      let end=0;
+      for(const match of links){
+        const link=element("a",match[1]);link.href=match[2];
+        fragment.append(item.data.slice(end,match.index),link);end=match.index+match[0].length;
       }
-      row.append(clean.slice(end));
-      container.append(row);
+      fragment.append(item.data.slice(end));item.replaceWith(fragment);
     }
+    container.append(prose);
   }
 
   function bind(command = window.ObservatoryOwnerCommand, snapshotPrompt = "") {
@@ -79,7 +79,7 @@ window.AIMaintenance = (() => {
     let busy = false, retryTicket;
     function show(state) {
       const running = ["running", "starting"].includes(state.status);
-      run.disabled = running;
+      run.disabled = running || state.status === "queued";
       status.textContent = state.status === "idle" ? "No review has run yet." : state.phase || "Starting review…";
       const when = state.finishedAt || state.startedAt;
       body.replaceChildren();
