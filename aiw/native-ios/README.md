@@ -12,7 +12,7 @@ A ClimateCheck colleague who received a key on its own can choose **ClimateCheck
 
 ## Build and distribute
 
-Open `AIW Observatory.xcodeproj` in Xcode with the iOS SDK. Select the **AIW Observatory** scheme and an iPhone simulator, then run the app. The deployment target is iOS 16.4.
+Open `AIW Observatory.xcodeproj` in Xcode 26 or later with the iOS 26 SDK or later. Select the **AIW Observatory** scheme and an iPhone simulator, then run the app. The deployment target is iOS 16.4.
 
 The GitHub Actions workflow **Build Observatory for iOS** runs the invitation tests, builds an unsigned iOS device archive, and installs and launches a separate simulator build. Its downloadable artifacts include both builds and a screenshot of the simulator launch. The unsigned device archive is for build verification.
 
