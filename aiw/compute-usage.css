@@ -41,3 +41,9 @@
   .cu-range input, .cu-fields select { min-width: 0; }
 }
 .cu-coverage p { margin: .45rem 0 0; color: var(--muted); font-size: .84rem; }
+.cu-metric {padding-top:1rem}
+.cu-metric + .cu-metric {margin-top:1.6rem;border-top:1px solid var(--border);content-visibility:auto;contain-intrinsic-size:auto 30rem}
+.cu-metric h2 {margin:.1rem 0 .4rem}
+.cu-legend {display:flex;flex-wrap:wrap;list-style:none;gap:.5rem 1.1rem;padding:0;margin:1rem 0 .2rem}
+.cu-legend li {display:inline-flex;align-items:center;gap:.4rem;font-size:.88rem;font-weight:650;color:var(--ink)}
+.cu-legend svg {width:2.35rem;height:.8rem;flex:none}

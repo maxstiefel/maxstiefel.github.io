@@ -18,3 +18,13 @@
 .audience-preview-dialog[open]{display:flex;flex-direction:column;gap:.6rem}
 .audience-preview-dialog iframe{width:100%;flex:1;min-height:0;border:1px solid #d4dfda}
 @media(max-width:680px){.top{flex-wrap:wrap}.top-actions{flex-wrap:wrap;gap:.35rem}.audience-picker{grid-template-columns:1fr}.observatory-question-dialog form{grid-template-columns:1fr}}
+
+.token-requests { width: min(100%, 65rem); margin-inline: auto; }
+.token-requests > p { max-width: 72ch; line-height: 1.55; }
+.token-requests > .actions { display: flex; align-items: center; gap: .7rem; margin-block: 1.4rem .75rem; }
+.token-requests .card { margin-block: 1rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--border); border-radius: 14px; background: white; overflow-wrap: anywhere; }
+.token-requests .card h2 { margin-block: .4rem; font-size: 1.2rem; }
+.token-requests .card .eyebrow { font-size: .74rem; }
+.token-requests details { margin-block: 1rem; }
+.token-requests summary { cursor: pointer; }
+.token-requests blockquote { margin: .5rem 0 1rem; padding-inline-start: 1rem; border-inline-start: 3px solid var(--border); line-height: 1.55; }

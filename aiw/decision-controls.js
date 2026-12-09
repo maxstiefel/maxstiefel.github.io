@@ -1,14 +1,24 @@
 "use strict";
 const DecisionControls = (() => {
+  const delegation="I delegate this decision to the project AIW. Compare the viable options against the project’s goals, evidence, and constraints. Choose the most scientifically defensible option, document the evidence and uncertainty, and proceed within existing permissions. If a required fact or approval is missing, identify it and continue the work that can proceed.";
   function questionText(q) {
-    const marker=q.text.search(/^\s*(?:\d+\.\s*)?(?:Decision|Unlocks|If deferred|Choices(?: \(select all that apply\))?):/im);
-    const stem=marker>0 ? q.text.slice(0,marker).replace(/\s*What to do:\s*$/i,'').trim() : '';
-    const heading='<h3 class="plain">'+esc(stem || q.text)+'</h3>';
-    return stem ? heading+'<details><summary>Original question and instructions</summary><p class="plain">'+esc(q.text)+'</p></details>' : heading;
+    const raw=q.text.trim();
+    const instructions=raw.search(/(?:^|\s)(?:What to do:|(?:\d+\.\s*)?(?:Decision|Unlocks|If deferred|Choices(?: \(select all that apply\))?):)/im);
+    const stem=(instructions>0?raw.slice(0,instructions):raw).replace(/^#+\s*/,"").trim();
+    const recommendation=stem.search(/\s+Recommended(?: choice| option)?\s*:/i);
+    const decision=recommendation<0?stem:stem.slice(0,recommendation).trim();
+    const end=decision.search(/\?(?=\s|$)/);
+    const question=end>=0?decision.slice(0,end+1):decision;
+    const start=question.match(/^(.*[.!]\s+)((?:who|what|which|when|why|where|how|should|can|may|would|do|does|is|are)\b[\s\S]*\?)$/is);
+    const heading=start?start[2]:question;
+    const context=[start?.[1],end>=0?decision.slice(end+1):"",recommendation>=0?stem.slice(recommendation):""].map(s=>s?.trim()).filter(Boolean).join(" ");
+    return '<h3 class="plain">'+esc(heading)+'</h3>'+
+      (context?'<p class="plain">'+esc(context)+'</p>':'')+
+      (instructions>0?'<details><summary>Full question and instructions</summary><p class="plain">'+esc(raw)+'</p></details>':'');
   }
-  function answerFields(q, saved) {
+  function answerFields(q, saved = "") {
     const options=q.choices || [];
-    if (!options.length) return '<label>Your answer<textarea required maxlength="10000" placeholder="Write your decision and any conditions.">'+esc(saved)+'</textarea></label>';
+    const delegated=saved===delegation;
     const selected=q.multipleChoices?saved.split("\n"):[saved];
     const matched=!!saved && selected.every(line=>options.some(o=>o.label===line));
     function optionInput(o,type,name) {
@@ -20,9 +30,10 @@ const DecisionControls = (() => {
     const choices=groups.length ? groups.map((group,i)=>
       '<fieldset><legend>'+esc(group)+'</legend>'+options.filter(o=>o.group===group).map(o=>optionInput(o,'radio','decision-item-'+i)).join('')+'</fieldset>').join('') :
       options.map(o=>optionInput(o,q.multipleChoices?'checkbox':'radio','decision-choice')).join('');
-    const instruction=groups.length?'Choose an answer for each item':q.multipleChoices?'Select all that apply':'Choose an answer';
+    const instruction=!options.length?'How would you like to decide?':groups.length?'Choose an answer for each item':q.multipleChoices?'Select all that apply':'Choose an answer';
     return '<fieldset class="decision-options"><legend>'+instruction+'</legend>'+choices+
-      '<label class="decision-option"><input type="'+(q.multipleChoices?'checkbox':'radio')+'" name="decision-choice" data-custom value=""'+(saved&&!matched?' checked':'')+'><span>Custom response</span></label></fieldset>'+
+      '<label class="decision-option delegate-option"><input data-delegate type="'+(q.multipleChoices?'checkbox':'radio')+'" name="decision-choice" value="'+esc(delegation)+'"'+(delegated?' checked':'')+'><span><strong>Let the AIW decide</strong><small>Compare the evidence, choose the strongest defensible option, and record the reasoning and uncertainty.</small></span></label>'+
+      '<label class="decision-option"><input type="'+(q.multipleChoices?'checkbox':'radio')+'" name="decision-choice" data-custom value=""'+(saved&&!matched&&!delegated?' checked':'')+'><span>Custom response</span></label></fieldset>'+
       '<label>Your response<textarea required maxlength="10000" placeholder="Select an option or write your own response. You can add conditions here.">'+esc(saved)+'</textarea></label>';
   }
   function toggles(open) {
@@ -37,12 +48,16 @@ const DecisionControls = (() => {
     if (form.dataset.customDraft===undefined && custom.defaultChecked) {
       form.dataset.customDraft=field.defaultValue;
     }
-    if(radio===custom){
+    if(radio.hasAttribute('data-delegate')&&radio.checked){
+      for(const input of form.querySelectorAll('.decision-options input'))input.checked=input===radio;
+      field.value=delegation;
+    }else if(radio===custom){
       for(const input of form.querySelectorAll('.decision-options input:not([data-custom])'))input.checked=false;
       field.value=form.dataset.customDraft||'';
       field.focus();
     } else {
       custom.checked=false;
+      form.querySelector('[data-delegate]').checked=false;
       field.value=[...form.querySelectorAll('.decision-options input:checked')].map(o=>o.value).join('\n');
     }
     field.dispatchEvent(new Event('input',{bubbles:true}));

@@ -13,22 +13,76 @@ function tabKey(value) {
     return sessionStorage.getItem(sessionSlot);
   } catch { return null; }
 }
+const modelStages=[
+  ["scoping","Scoping","Define the hazard, geography, outputs, and acceptance criteria. G0 records scope approval."],
+  ["development","Development","Build the model and test that its components reproduce the intended calculations. G1 covers the methodology review."],
+  ["validation","Validation","Compare predictions with independent observations or benchmarks. G2 records validation sign-off for modeled products."],
+  ["qa_qc","QA / QC","Check the candidate data, maps, API behavior, and integration. G3 is release approval."],
+  ["production","Production","Serve the released version and monitor its performance."]
+];
+const stageLabel=value=>modelStages.find(([key])=>key===String(value).toLowerCase().replaceAll(' ','_'))?.[1] ||
+  ({backlog:"Backlog",blocked:"Blocked",retired:"Retired"})[value] || value;
+const versionDescriptions={
+  "In development":"An edition is being built or assessed. Its model card gives the current checks.",
+  "Served product":"The catalog identifies a served edition. Its version record describes the available checks.",
+  "Documented route":"The service configuration names this route. Consult its edition for the geographic and lookup limits.",
+  "Inventory record":"The catalog identifies a field, collection, or generation and its lookup conditions.",
+  "Field or generation outside default lookup":"This field or generation exists in the inventory and requires a different lookup.",
+  "Legacy collection listed":"An older collection appears in the inventory. Its presence alone does not establish current delivery.",
+  "Scientific development":"The scientific method, implementation, or evaluation is being developed.",
+  "Data QA complete · integration pending":"Data checks are complete. Connecting the candidate to the delivery system remains open.",
+  "Draft for team review":"The team has a draft to review before release.",
+  "Location examples and scale tests":"Tests cover selected locations and scales. See the edition for their extent.",
+  "Selected windows exercised":"The implementation has run for selected time windows.",
+  "Technical QA recorded · promotion outstanding":"Technical checks are documented. The candidate is waiting for a production release.",
+  "V4 retained for staging":"Version 4 is retained as the candidate for staging.",
+  "Validated scoped correction":"Tests verified a specific correction within its documented scope.",
+  "Versioned staging and readback verified":"The version was loaded and read back successfully in the staging system.",
+  "Authenticated responses archived":"Responses from an authenticated service request were saved as delivery evidence.",
+  "Confirmed production predecessor":"This version was confirmed in production before the newer candidate.",
+  "Live regional responses verified":"Service requests confirmed responses in the documented regions.",
+  "Live v1 comparison archived":"A live response from version 1 was saved for comparison.",
+  "Mapped in API configuration":"The API configuration maps requests to this product.",
+  "Partly exposed in API configuration":"The API configuration exposes only part of the product.",
+  "Scoring code reviewed":"The code that computes the score has been reviewed."
+};
+function modelStageGuide() {
+  return '<section class="panel model-stage-guide"><h2>Model lifecycle</h2><ol>'+modelStages.map(([,name,detail])=>
+    '<li><strong>'+name+'</strong><p>'+detail+'</p></li>').join('')+'</ol>'+
+    '<p>Each new version has its own timeline. A served version can stay in production while its successor is in development. Derived products can go directly from development to QA / QC.</p>'+
+    '<details><summary>Other statuses and version labels</summary><dl><dt>Backlog</dt><dd>Planned work awaiting a start.</dd><dt>Blocked</dt><dd>Progress depends on an unresolved prerequisite at the current stage.</dd><dt>Retired</dt><dd>The tracked version has been withdrawn.</dd></dl>'+
+    '<p>The product library also describes the delivery evidence for each edition. Select a status below for its meaning.</p></details></section>';
+}
+function modelStageBadge(model){
+  const index=modelStages.findIndex(([key])=>key===model.status);
+  const gate={G0:"scope approval",G1:"methodology review",G2:"validation sign-off",G3:"release approval"}[model.gate];
+  const parent=model.roadmapStatus&&model.roadmapStatus!==model.status?'Parent roadmap · '+stageLabel(model.roadmapStatus):'';
+  return (index===-1?pill(stageLabel(model.status)):pill('Stage '+(index+1)+' of 5 · '+modelStages[index][1]))+
+    ([parent,gate?'Next gate · '+model.gate+' '+gate:''].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(''));
+}
+
 function modelDirectory(models) {
   const library=data?.productCatalog?.products || [];
-  const stage=s=>({development:"In development",scoping:"Scoping","qa qc":"QA / QC"})[s]||s;
+  const stage=stageLabel;
   const labels=v=>[catalogVersionKind(v),stage(v.status)].filter(Boolean);
   const versionStatuses=p=>[...new Set((p.versions||[]).flatMap(labels))];
   const stages=[...new Set(models.map(x=>stage(x.status)).concat(library.flatMap(p=>p.versions.map(catalogVersionKind))))].sort();
   const details=[...new Set(library.flatMap(versionStatuses))].filter(x=>!stages.includes(x)).sort();
   const options=list=>list.map(s=>'<option>'+esc(s)+'</option>').join("");
-  return '<div class="catalog-filter model-status-filter"><label for="model-status">Filter models by status</label><select id="model-status"><option value="">All statuses</option><optgroup label="Model and product stages">'+options(stages)+'</optgroup><optgroup label="Version status">'+options(details)+'</optgroup></select> <span id="model-filter-count" class="meta" role="status"></span></div>'+
-    '<section data-status-group><div class="section-head"><h2>Model development</h2></div><div class="project-grid">'+models.map(p=>'<article class="card" data-model-status="'+esc(stage(p.status))+'">'+pill(stage(p.status))+'<h2><a href="'+href('climatecheck',p.id,'guide')+'">'+esc(p.name)+'</a></h2><p>'+esc(p.modelGuide?.plainSummary||p.summary)+'</p><a class="button" href="'+href('climatecheck',p.id,'guide','discuss')+'">Review this model</a></article>').join("")+'</div></section><section data-status-group><div class="section-head"><h2>All ClimateCheck products</h2></div><div class="catalog-grid">'+
+  return modelStageGuide()+'<div class="catalog-filter model-status-filter"><label for="model-status">Filter models by status</label><select id="model-status"><option value="">All statuses</option><optgroup label="Model and product stages">'+options(stages)+'</optgroup><optgroup label="Version status">'+options(details)+'</optgroup></select> <span id="model-filter-count" class="meta" role="status"></span><p data-status-definition hidden></p></div>'+
+    '<section data-status-group><div class="section-head"><h2>Model development</h2></div><div class="project-grid">'+models.map(p=>'<article class="card" data-model-status="'+esc(stage(p.status))+'">'+modelStageBadge(p)+'<h2><a href="'+href('climatecheck',p.id,'guide')+'">'+esc(p.name)+'</a></h2><p>'+esc(p.modelGuide?.plainSummary||p.summary)+'</p><a class="button" href="'+href('climatecheck',p.id,'guide','discuss')+'">Review this model</a></article>').join("")+'</div></section><section data-status-group><div class="section-head"><h2>All ClimateCheck products</h2></div><div class="catalog-grid">'+
     library.map(p=>'<a class="product-tile" data-model-status="'+esc(versionStatuses(p).join("|"))+'" href="'+href("products",p.id)+'"><h3>'+esc(p.name)+'</h3><p>'+esc(p.description)+'</p><div>'+[...new Set(p.versions.map(catalogVersionKind))].map(s=>pill(s)).join(" ")+'</div></a>').join("")+'</div></section>';
 }
 function wireModelDirectory() {
   const filter=document.getElementById("model-status");
   if(!filter)return;
   function update(){
+    const description=main.querySelector('[data-status-definition]');
+    const value=filter.value;
+    const definition=modelStages.find(([,label])=>label===value)?.[2] || versionDescriptions[value] ||
+      ({Backlog:"Planned work awaiting a start.",Blocked:"A prerequisite is blocking progress.",Retired:"The tracked version has been withdrawn."})[value];
+    description.hidden=!definition;
+    description.textContent=definition||'';
     const groups=[...main.querySelectorAll("[data-status-group]")];
     const counts=groups.map(group=>{
       const cards=[...group.querySelectorAll("[data-model-status]")];

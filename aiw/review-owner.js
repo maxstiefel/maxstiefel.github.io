@@ -67,9 +67,9 @@ window.ReviewerOwner = (() => {
     if(result.error) throw Error(result.error);
     return result;
   }
-  function ownButtons(doc) {
+  function ownButtons(doc, directory = false) {
     const paper=doc.kind==="manuscript", id=html(doc.id);
-    return discussionLink(doc)+'<button type="button" class="secondary" data-review-document="'+id+'">'+html(doc.title)+'</button>'+
+    return discussionLink(doc)+'<button type="button" class="secondary" data-review-document="'+id+'">'+html(directory?(paper?'Open working manuscript':'Open document'):doc.title)+'</button>'+
       (paper?' <button type="button" data-prepare-academic="'+id+'">Prepare or manage reviewers</button>':'')+
       ' <button type="button" data-manage-feedback="'+id+'">Manage feedback</button>';
   }
@@ -142,7 +142,7 @@ window.ReviewerOwner = (() => {
       if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=="academic-observatory-owner"||!e.ports[0])return;
       port=e.ports[0];port.onmessage=async m=>{
         const {id,body}=m.data||{};
-        if(!id||!["read","change","feedback.clear","feedback.delete"].includes(body?.op))return;
+        if(!id||!["read","change","feedback.clear","feedback.delete","token.request"].includes(body?.op))return;
         try{
           if(body.op.startsWith("feedback.")){
             const result=await changeFeedback(doc,{action:body.op,room:body.room,serial:body.serial,comment:body.comment,block:body.block});
@@ -227,10 +227,12 @@ window.ReviewerOwner = (() => {
   function counts(statuses={}) {
     return Object.entries(statuses).map(([s,n])=>html(n)+" "+html(labels[s]||s)).join(" · ");
   }
-  function directory(docs, activity) {
+  function directory(docs, activity, projects=[]) {
+    const names=new Map(projects.map(p=>[p.group+"/"+p.id,p.name]));
     return [["manuscript","Working manuscripts"],["model","ClimateCheck models"],["product","Served ClimateCheck products"],["methods","ClimateCheck methods"]].map(([kind,title])=>
       '<section class="panel flow reviewer-directory"><h2>'+title+'</h2><ul>'+docs.filter(d=>d.kind===kind).map(d=>
-        '<li>'+ownButtons(d)+
+        '<li><h3>'+html(d.kind==='manuscript'?names.get(d.group+'/'+d.project)||d.project:d.title)+'</h3>'+
+        (d.kind==='manuscript'?'<p>'+html(d.title)+'</p>':'')+'<div class="methods-actions">'+ownButtons(d,true)+'</div>'+
         '<small data-review-count="'+html(d.id)+'">'+counts(activity[d.id])+'</small></li>').join("")+'</ul></section>').join("");
   }
   async function refreshDirectory() {

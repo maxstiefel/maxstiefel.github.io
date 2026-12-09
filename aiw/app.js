@@ -6,6 +6,7 @@ const titles = {
   cv: "Academic CV",
   compute: "Compute usage",
   maintenance: "Fix AIW",
+  "token-requests": "Token requests",
   previews: "Preview views",
   products: "Product library",
   methods: "Methods document",
@@ -825,12 +826,13 @@ function route() {
   if (!Object.hasOwn(titles, g)) g = "overview";
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
-    g === "compute" ? '<section id="compute-usage"></section>'
+    g === "token-requests" ? '<section id="token-requests"></section>'
+    : g === "compute" ? '<section id="compute-usage"></section>'
     : g === "maintenance" ? AIMaintenance.panel()
     : g === "previews" ? AudiencePreviews.panel(data)
-    : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{}):lockline())
+    : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{},records()):lockline())
     : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"
-      ? usagePage()
+      ? usagePage()+'<section id="subscription-throttle"></section>'
       : g === "reviews"
         ? reviewsPage()
         : g === "overview"
@@ -881,6 +883,8 @@ function route() {
     inboxRows();
   }
   wireModelDirectory();
+  if(g==="usage")SubscriptionThrottle.mount($("#subscription-throttle"),ObservatoryOwnerCommand);
+  if(g==="token-requests")TokenRequests.mount($("#token-requests"),ObservatoryOwnerCommand);
   if(g==="compute")ComputeUsage.mount($("#compute-usage"));
   if(g==="maintenance")AIMaintenance.bind(ObservatoryOwnerCommand,data.combinedReviewPrompt);
   if(g==="previews")AudiencePreviews.bind(data);
@@ -1060,7 +1064,7 @@ async function ObservatoryOwnerCommand(packet) {
   const box=await crypt(key,{...packet,nonce,issued:Math.floor(Date.now()/1000)},"owner-action");
   async function send(origin) {
     const response=await fetch(origin+"/v1/owner-actions",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(box),credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(20000)});
+      body:JSON.stringify(box),credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(packet.action==="throttle.start"?90000:20000)});
     if (!response.ok) throw Error("The Observatory receiver is offline. Please retry.");
     const reply=await decrypt(key,await response.json(),"owner-result");
     if (reply.nonce!==nonce) throw Error("The response could not be matched to this request.");
