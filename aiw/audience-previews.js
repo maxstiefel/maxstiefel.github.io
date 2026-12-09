@@ -73,8 +73,10 @@ const AudiencePreviews=(()=>{
         }
         status.textContent="Opening a separate preview window…";
         const width=screen.availWidth,height=screen.availHeight,left=screen.availLeft??0,top=screen.availTop??0;
-        window.open(target.href,"_blank","popup=yes,noopener,noreferrer,fullscreen=yes,width="+width+",height="+height+",left="+left+",top="+top);
-        fallbackTimer=setTimeout(showFallback,2200);
+        try{
+          window.open(target.href,"_blank","popup=yes,noopener,noreferrer,fullscreen=yes,width="+width+",height="+height+",left="+left+",top="+top);
+          fallbackTimer=setTimeout(showFallback,2200);
+        }catch{void showFallback();}
         expiryTimer=setTimeout(()=>channel?.close(),15000);
       }
       void prepare();
