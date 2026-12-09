@@ -82,7 +82,7 @@ private struct AddWorkspace: View {
     @State private var method = AccessMethod.invitation
     @State private var secret = ""
     @State private var name = ""
-    @State private var error = ""
+    @State private var message = ""
     let accept: (Invitation) throws -> Void
 
     private func submit() {
@@ -93,7 +93,7 @@ private struct AddWorkspace: View {
         case .owner: result = Invitation.fromKey(secret, owner: true)
         }
         guard var item = result else {
-            error = method == .invitation
+            message = method == .invitation
                 ? "Paste the complete ClimateCheck or review invitation your colleague sent you."
                 : "Enter the 43-character access key for this workspace."
             return
@@ -101,7 +101,7 @@ private struct AddWorkspace: View {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !title.isEmpty { item.title = String(title.prefix(100)) }
         do { try accept(item); dismiss() }
-        catch { error = "The iPhone could not save this workspace. Unlock the device and try again." }
+        catch { message = "The iPhone could not save this workspace. Unlock the device and try again." }
     }
 
     var body: some View {
@@ -117,7 +117,7 @@ private struct AddWorkspace: View {
                         .keyboardType(.asciiCapable)
                         .privacySensitive()
                     PasteButton(payloadType: String.self) { strings in
-                        if let first = strings.first { secret = first; error = "" }
+                        if let first = strings.first { secret = first; message = "" }
                     }
                 } header: { Text("Access") } footer: {
                     Text(method == .invitation ? "Use the full link from your invitation, including the part after #." : "Use the access key supplied for this workspace.")
@@ -125,7 +125,7 @@ private struct AddWorkspace: View {
                 Section("Name on this device") {
                     TextField("Optional name, such as Flood review", text: $name)
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(.red).accessibilityLabel(error) }
+                if !message.isEmpty { Text(message).foregroundStyle(.red).accessibilityLabel(message) }
             }
             .navigationTitle("Add workspace")
             .navigationBarTitleDisplayMode(.inline)
@@ -135,7 +135,7 @@ private struct AddWorkspace: View {
                     Button("Save", action: submit).disabled(secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .onChange(of: method) { _ in secret = ""; error = "" }
+            .onChange(of: method) { _ in secret = ""; message = "" }
         }
     }
 }
@@ -146,12 +146,12 @@ private struct ObservatoryHome: View {
     @State private var adding = false
     @State private var loaded = false
     @State private var storageAvailable = false
-    @State private var error = ""
+    @State private var message = ""
     private let green = Color(red: 0.10, green: 0.33, blue: 0.27)
 
     private func load() {
-        do { rooms = try SavedAccess.load(); error = ""; storageAvailable = true }
-        catch { error = "Unlock this device, then reload your saved workspaces."; storageAvailable = false }
+        do { rooms = try SavedAccess.load(); message = ""; storageAvailable = true }
+        catch { message = "Unlock this device, then reload your saved workspaces."; storageAvailable = false }
     }
 
     private func save(_ next: [Invitation]) throws {
@@ -186,13 +186,13 @@ private struct ObservatoryHome: View {
                         .swipeActions {
                             Button("Forget", role: .destructive) {
                                 do { try save(rooms.filter { $0.id != room.id }) }
-                                catch { error = "The saved workspace could not be removed. Try again." }
+                                catch { message = "The saved workspace could not be removed. Try again." }
                             }
                         }
                     }
                 } header: { Text("My workspaces") }
-                if !error.isEmpty {
-                    Section { Text(error).foregroundStyle(.red); Button("Reload", action: load) }
+                if !message.isEmpty {
+                    Section { Text(message).foregroundStyle(.red); Button("Reload", action: load) }
                 }
                 Section {
                     Button { adding = true } label: { Label("Add workspace", systemImage: "plus.circle.fill") }

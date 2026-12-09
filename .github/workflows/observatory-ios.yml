@@ -41,7 +41,6 @@ jobs:
           PY
           )
           echo "SIMULATOR_ID=$simulator_id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$simulator_id"
 
       - name: Archive the unsigned iOS device app
         run: |
@@ -61,6 +60,7 @@ jobs:
             -configuration Release -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -derivedDataPath "$RUNNER_TEMP/sim-build" build
           app="$RUNNER_TEMP/sim-build/Build/Products/Release-iphonesimulator/AIW Observatory.app"
+          xcrun simctl boot "$SIMULATOR_ID"
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           xcrun simctl install "$SIMULATOR_ID" "$app"
           xcrun simctl launch "$SIMULATOR_ID" org.maxstiefel.aiw.observatory
