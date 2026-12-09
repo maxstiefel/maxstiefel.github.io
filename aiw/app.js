@@ -882,7 +882,7 @@ function route() {
   }
   wireModelDirectory();
   if(g==="compute")ComputeUsage.mount($("#compute-usage"));
-  if(g==="maintenance")AIMaintenance.bind(ObservatoryOwnerCommand);
+  if(g==="maintenance")AIMaintenance.bind(ObservatoryOwnerCommand,data.combinedReviewPrompt);
   if(g==="previews")AudiencePreviews.bind(data);
   if(g==="cv")wireCV();
   for(const b of main.querySelectorAll("[data-climate-invite]"))b.onclick=async()=>{

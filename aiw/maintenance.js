@@ -14,6 +14,7 @@ window.AIMaintenance = (() => {
       '<section id="aiw-maintenance" class="panel"><h2>Combined progress and troubleshooting</h2>' +
       '<button class="primary" type="button" data-run>Run Fix AIW</button> ' +
       '<button type="button" data-refresh>Refresh status</button>' +
+      '<details data-prompt><summary>View run prompt</summary><div data-prompt-content></div></details>' +
       '<p role="status" aria-live="polite"></p><div data-result></div></section>';
   }
 
@@ -45,7 +46,7 @@ window.AIMaintenance = (() => {
     }
   }
 
-  function bind(command = window.ObservatoryOwnerCommand) {
+  function bind(command = window.ObservatoryOwnerCommand, snapshotPrompt = "") {
     unmount();
     const token = generation;
     const root = document.querySelector("#aiw-maintenance");
@@ -53,6 +54,28 @@ window.AIMaintenance = (() => {
     const run = root.querySelector("[data-run]"), refresh = root.querySelector("[data-refresh]");
     const status = root.querySelector("[role=status]"), body = root.querySelector("[data-result]");
     const current = () => token === generation && root.isConnected;
+    const details = root.querySelector("[data-prompt]"), promptBody = root.querySelector("[data-prompt-content]");
+    let loadedPrompt = false;
+    function showPrompt(text, label) {
+      const content = element("div", text);
+      content.style.whiteSpace = "pre-wrap";
+      promptBody.replaceChildren(element("p", label), content);
+    }
+    details.ontoggle = async () => {
+      if (!details.open || loadedPrompt) return;
+      if (snapshotPrompt) showPrompt(snapshotPrompt, "Latest workspace snapshot");
+      else promptBody.textContent = "Loading the combined review prompt…";
+      try {
+        const result = await command({action: "maintenance.prompt"});
+        if (!current()) return;
+        if (result.error || !result.prompt) throw Error(result.error || "The prompt is unavailable.");
+        showPrompt(result.prompt, "Current owner service prompt");
+        loadedPrompt = true;
+      } catch (err) {
+        if (!current()) return;
+        if (!snapshotPrompt) promptBody.textContent = err.message || "The owner service is unavailable.";
+      }
+    };
     let busy = false, retryTicket;
     function show(state) {
       const running = ["running", "starting"].includes(state.status);
@@ -72,10 +95,10 @@ window.AIMaintenance = (() => {
       }
       if (state.followUps?.length) {
         const list = document.createElement("ul");
-        for (const row of state.followUps) list.append(element("li", row.project + " · " + row.status + " · " + row.incident));
+        for (const row of state.followUps) list.append(element("li", row.project + " · " + (row.state || "open") + " · " + row.status + " · " + row.incident + (row.verification ? ". " + row.verification : "")));
         body.append(element("h3", "Project follow-ups"), list);
       }
-      for (const [name, rows] of [["Verified repairs", state.verifiedCleared], ["Open items", state.openIssues]]) {
+      for (const [name, rows] of [["Verified repairs", state.verifiedCleared], ["Open at verification", state.openIssues]]) {
         if (!rows?.length) continue;
         const list = document.createElement("ul");
         for (const row of rows) list.append(element("li", row));
