@@ -1,0 +1,76 @@
+name: Build Observatory for iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: aiw/native-ios
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: aiw/native-ios
+          persist-credentials: false
+
+      - name: Check invitation scopes and select an iPhone simulator
+        run: |
+          swiftc Observatory/Invitation.swift Tests/main.swift -o "$RUNNER_TEMP/test-invitations"
+          "$RUNNER_TEMP/test-invitations"
+          xcodebuild -version
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/simulators.json"
+          simulator_id=$(python3 - "$RUNNER_TEMP/simulators.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as handle:
+              groups = json.load(handle)["devices"]
+          for runtime, devices in sorted(groups.items(), reverse=True):
+              for device in devices:
+                  if ".iOS-" in runtime and device["name"].startswith("iPhone") and device["isAvailable"]:
+                      print(device["udid"])
+                      raise SystemExit(0)
+          raise SystemExit("Install an iPhone simulator runtime on this runner.")
+          PY
+          )
+          echo "SIMULATOR_ID=$simulator_id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$simulator_id"
+
+      - name: Archive the unsigned iOS device app
+        run: |
+          archive="$RUNNER_TEMP/AIW Observatory.xcarchive"
+          xcodebuild -quiet -project "AIW Observatory.xcodeproj" -scheme "AIW Observatory" \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+          app="$archive/Products/Applications/AIW Observatory.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = 'org.maxstiefel.aiw.observatory'
+          xcrun lipo -verify_arch arm64 "$app/AIW Observatory"
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          ditto -c -k --keepParent "$archive" "$RUNNER_TEMP/artifacts/Observatory-unsigned-iOS.xcarchive.zip"
+
+      - name: Install and launch on an iPhone simulator
+        run: |
+          xcodebuild -quiet -project "AIW Observatory.xcodeproj" -scheme "AIW Observatory" \
+            -configuration Release -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath "$RUNNER_TEMP/sim-build" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/sim-build/Build/Products/Release-iphonesimulator/AIW Observatory.app"
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl install "$SIMULATOR_ID" "$app"
+          xcrun simctl launch "$SIMULATOR_ID" org.maxstiefel.aiw.observatory
+          sleep 3
+          xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41"
+          xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/artifacts/iPhone-workspaces.png"
+          xcrun simctl terminate "$SIMULATOR_ID" org.maxstiefel.aiw.observatory
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/artifacts/Observatory-iOS-simulator.app.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Observatory-iOS-builds
+          path: ${{ runner.temp }}/artifacts/
+          if-no-files-found: error
+          retention-days: 45
