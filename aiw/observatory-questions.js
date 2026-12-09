@@ -69,6 +69,44 @@ const ObservatoryQuestions = (() => {
     add("ClimateCheck","Review a model","Open a model, choose the model guide or validation tab, and use the comment control to discuss a section or selected text.","#climatecheck","reviewer comment select feedback");
     records.set(snapshot,rows);return rows;
   }
+  const revisionIndexes=new WeakMap();
+  function workspaceRevision(snapshot,row){
+    const [,group,id]=String(row.to||"").slice(1).match(/^([^/]+)(?:\/([^/]+))?/)||[];
+    const docs=snapshot.reviewDocuments||[];
+    if(group==="climatecheck"||group==="products"){
+      const document=docs.find(d=>d.id===(group==="products"?"product/":"model/")+decodeURIComponent(id||""));
+      if(document?.revision)return document.revision;
+    }
+    if(group==="academic"&&id){
+      const edition=docs.find(d=>d.kind==="manuscript"&&d.title===row.subject);
+      if(edition?.revision)return edition.revision;
+    }
+    if(group==="methods"&&snapshot.methods?.revision)return snapshot.methods.revision;
+    if(group==="cv"&&snapshot.cv?.revision)return snapshot.cv.revision;
+    // Some published product versions and operational pages have no release hash.
+    // Bind their answers to all searchable text in that edition, including sections outside the chosen excerpts.
+    const groupOf=r=>JSON.stringify([r.to?.startsWith("#academic/")?r.to.split("/").slice(0,2).join("/"):r.to,r.subject]);
+    if(!revisionIndexes.has(snapshot)){
+      const groups=new Map();
+      for(const r of catalog(snapshot,snapshot.audience==="climatecheck")){
+        const k=groupOf(r);if(!groups.has(k))groups.set(k,[]);
+        groups.get(k).push([r.label,r.text]);
+      }
+      revisionIndexes.set(snapshot,{groups,hashes:new Map()});
+    }
+    const {groups,hashes}=revisionIndexes.get(snapshot),k=groupOf(row);
+    if(!hashes.has(k))hashes.set(k,passageId(groups.get(k)||[[row.label,row.text]]));
+    return hashes.get(k);
+  }
+  function passage(row,revision){
+    const excerpt=Array.from(row.text.trim());
+    const text=excerpt.length>500?excerpt.slice(0,499).join("")+"…":row.text.trim();
+    return [String(revision||""),row.subject.slice(0,200),row.label.slice(0,200),row.to||"",text];
+  }
+  async function passageId(tuple){
+    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(tuple)));
+    return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+  }
   function articleRows(title,blocks,climate,overview){
     const rows=[];let section=title;
     for(const [key,label] of [["findings","Main findings"],["limitations","Caveats and limits"],["remaining","Remaining work"]])
@@ -101,7 +139,7 @@ const ObservatoryQuestions = (() => {
     const seen=new Set();
     return ranked.filter(r=>{if(seen.has(r.row.text))return false;seen.add(r.row.text);return true;}).slice(0,4).map(r=>r.row);
   }
-  function open(rows,scope,examples,context,onGo){
+  function open(rows,scope,examples,context,onGo,access){
     close();
     const dlg=node("dialog");dialog=dlg;dlg.className="observatory-question-dialog";dlg.setAttribute("aria-label","Ask a question");
     const heading=node("div");heading.className="question-head";const x=node("button","Close");x.type="button";x.onclick=close;heading.append(node("h2","Ask a question"),x);
@@ -119,6 +157,27 @@ const ObservatoryQuestions = (() => {
         if(r.to){const link=node("a","Open section");link.href=r.to;link.onclick=e=>{if(onGo){e.preventDefault();close();onGo(r.to);}else close();};item.append(link);}
         answer.append(item);
       });
+      if(!access){
+        answer.append(node("p","Open your live reviewer invitation to request a short explanation."));
+        return;
+      }
+      const controls=node("div"),explain=node("button","Explain these results"),notice=node("p");
+      explain.type="button";notice.setAttribute("role","status");
+      notice.textContent="Max approves model use. An approved explanation can be reused for this edition.";
+      const question=input.value.trim();
+      explain.onclick=async()=>{
+        explain.disabled=true;notice.textContent="Checking for an approved explanation…";
+        try{
+          const passages=await Promise.all(found.slice(0,3).map(async r=>passageId(passage(r,await access.revision(r)))));
+          const r=await access.send({question,passages});
+          notice.textContent=r.status==="ready"?r.answer:r.message;
+          explain.hidden=["ready","declined","stale"].includes(r.status);
+          explain.textContent="Check request status";
+        }catch(e){notice.textContent=e.message||"The request service is unavailable. Try again.";}
+        finally{explain.disabled=false;}
+      };
+      controls.append(explain,notice);answer.append(controls);
+
     }
     form.onsubmit=e=>{e.preventDefault();if(input.value.trim())submit();};
     for(const s of examples){const b=node("button",s);b.type="button";b.onclick=()=>{input.value=s;submit();};prompts.append(b);}
@@ -126,13 +185,46 @@ const ObservatoryQuestions = (() => {
     dlg.onclose=()=>{dlg.remove();if(dialog===dlg)dialog=null;};dlg.showModal();input.focus();
   }
   function askWorkspace(snapshot,guest,context){
+    const access={
+      revision:r=>workspaceRevision(snapshot,r),
+      send:async packet=>{
+        if(!guest)return ObservatoryOwnerCommand({action:"token.request",...packet});
+        if(new URLSearchParams(location.search).get("practice")==="1"){
+          if(parent===window)throw Error("Open this practice view from its owner workspace.");
+          return new Promise((resolve,reject)=>{
+            const channel=new MessageChannel();
+            const timer=setTimeout(()=>{channel.port1.close();reject(Error("Reopen the practice workspace and try again."));},20000);
+            channel.port1.onmessage=({data})=>{
+              clearTimeout(timer);channel.port1.close();
+              if(data.error)reject(Error(data.error));else resolve(data.result);
+            };
+            parent.postMessage({type:"observatory-practice-question",packet},location.origin,[channel.port2]);
+          });
+        }
+        const link=snapshot.reviewDocuments?.find(d=>d.discussionUrl)?.discussionUrl;
+        if(!link)throw Error("Refresh the ClimateCheck workspace to reconnect.");
+        const key=secret, nonce=crypto.randomUUID();
+        const box=await crypt(key,{...packet,nonce,issued:Math.floor(Date.now()/1000)},"climate-token-request");
+        return ReviewGateway(new URLSearchParams(new URL(link).hash.slice(1)))(async gateway=>{
+          const res=await fetch(gateway+"/v1/climate-explanations",{method:"POST",credentials:"omit",referrerPolicy:"no-referrer",
+            headers:{"Content-Type":"application/json"},body:JSON.stringify(box),signal:AbortSignal.timeout(16000)});
+          if(!res.ok)throw Error("The explanation inbox is unavailable. Try again.");
+          const reply=await decrypt(key,await res.json(),"climate-token-result");
+          if(reply.nonce!==nonce)throw Error("Could not match the explanation response.");
+          if(reply.result.error)throw Error(reply.result.error);
+          return reply.result;
+        });
+      }
+    };
     open(catalog(snapshot,guest),guest?"Answers from the ClimateCheck models, product briefs, and methods you can view.":"Answers from your projects and workspace. Each match opens the relevant section.",
-      guest?["How was wildfire validated?","What inputs does the flood model use?"]:["How was wildfire validated?","How can I compare CPU and GPU usage?"],context);
+      guest?["How was wildfire validated?","What inputs does the flood model use?"]:["How was wildfire validated?","How can I compare CPU and GPU usage?"],context,null,access);
   }
-  function askDocument(title,blocks,climate=false,overview=null){
+  function askDocument(title,blocks,climate=false,overview=null,access=null){
     open(articleRows(title,blocks,climate,overview),"Search this edition for a passage that answers your question.",climate?["What validation was performed?","How do I comment?"]:["What are the main findings?","What are the limitations?"],"",to=>{
       const el=document.getElementById(to.slice(1));if(el){el.scrollIntoView({block:"center"});el.focus({preventScroll:true});}
-    });
+    },access);
   }
-  return {askWorkspace,askDocument,close,rank};
+  return {askWorkspace,askDocument,close,rank,catalog,articleRows,workspaceRevision,passage};
 })();
+
+if(typeof module!=="undefined"&&module.exports)module.exports=ObservatoryQuestions;

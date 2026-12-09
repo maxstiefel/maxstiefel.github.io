@@ -555,7 +555,7 @@
       if(climate)for(const [id,el] of cells){
         if(!present.has(id)){el.wrap.remove();el.sectionLink?.remove();cells.delete(id);}
       }
-      $("ask-room").onclick=()=>ObservatoryQuestions.askDocument(v.title,v.blocks,climate,v.overview);
+      $("ask-room").onclick=()=>ObservatoryQuestions.askDocument(v.title,v.blocks,climate,v.overview,{revision:()=>v.revision,send:packet=>command({op:"token.request",...packet})});
       build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);
       if(!climate){
         const metadata=articleMetadata(v.articleMetadata);

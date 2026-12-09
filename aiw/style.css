@@ -1774,3 +1774,16 @@ dialog .primary {
     font-size: max(16px, 1em) !important;
   }
 }
+
+.delegate-option small{display:block;line-height:1.45;color:#4b625a;margin-top:.15rem}.reviewer-directory li h3{margin:.65rem 0 .2rem}.reviewer-directory li p{margin:.2rem 0 .5rem}
+.model-stage-guide {margin-bottom:1.2rem}
+.model-stage-guide ol {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));list-style:none;counter-reset:stage;gap:.75rem;padding:0;margin:1rem 0}
+.model-stage-guide li {border-top:3px solid #398672;padding-top:.5rem;counter-increment:stage}
+.model-stage-guide li strong::before {content:counter(stage) ". ";color:#326254}
+.model-stage-guide li p,.model-stage-guide dd,.model-stage-context {font-size:.86rem;line-height:1.45}
+.model-stage-guide li p {margin:.3rem 0}
+.model-stage-guide dt {font-weight:650}
+.model-stage-guide dd {margin:0 0 .5rem}
+.model-stage-guide details {margin-top:.65rem}
+.model-stage-context {display:block;color:var(--muted);margin:.25rem 0}
+.model-status-filter [data-status-definition]{grid-column:1/-1;margin:0}

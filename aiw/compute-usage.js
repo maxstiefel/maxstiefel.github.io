@@ -13,7 +13,20 @@ window.ComputeUsage = (() => {
   };
   const intervals = {'5m': '5 minutes', hour: '1 hour', day: '1 day', week: '1 week', month: '1 month'};
   const maxSpacing = {'5m': 300, hour: 3600, day: 90000, week: 608400, month: 2682000};
-  const colors = ['#14725b', '#4357a0', '#a04b20', '#875394', '#487222', '#8e4566'];
+  const hostColor = {laptop:'#14725b', studio:'#4357a0'};
+  const patterns = ['', '8 3', '2 3', '9 3 2 3', '5 3 2 3', '12 3 2 3 2 3'];
+  function linePattern(result,line) {
+    const [metric,drive]=line.metric.split(':');
+    if(!drive)return line.host==='studio'?'8 3':'';
+    const volumes=[...new Set(result.series.filter(s=>s.host===line.host&&s.metric.startsWith(metric+':')).map(s=>s.metric))].sort();
+    return patterns[volumes.indexOf(line.metric)%patterns.length];
+  }
+  function legend(result,lines) {
+    return '<ul class="cu-legend" aria-label="Chart legend">'+lines.map(line=>{
+      const swatch='<svg aria-hidden="true" viewBox="0 0 40 12"><line x1="1" y1="6" x2="39" y2="6" stroke="'+hostColor[line.host]+'" stroke-width="3" stroke-dasharray="'+linePattern(result,line)+'"/></svg>';
+      return '<li>'+swatch+esc(label(line))+'</li>';
+    }).join('')+'</ul>';
+  }
   const dateFormat = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric',
     hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
   const fmtDate = t => dateFormat.format(new Date(t * 1000));
@@ -43,33 +56,33 @@ window.ComputeUsage = (() => {
       const stamp = result.start+(result.end-result.start)*pct;
       return '<text x="'+x(stamp)+'" y="'+(height-12)+'" text-anchor="'+(index===0?'start':index===4?'end':'middle')+'">'+esc(tickFmt.format(new Date(stamp*1000)))+'</text>';
     }).join('');
-    const traces = lines.map((line,idx) => {
-      const color=colors[idx%colors.length], name=label(line);
+    const traces = lines.map(line => {
+      const color=hostColor[line.host], name=label(line);
       let last, path='';
       for (const p of line.points) {
         path += (last === undefined || p[0]-last > maxSpacing[result.bucket] ? 'M':'L') + x(p[0]).toFixed(1) + ',' + y(p[2]).toFixed(1);
         last=p[0];
       }
       const dots=line.points.map(p => '<circle cx="'+x(p[0]).toFixed(1)+'" cy="'+y(p[2]).toFixed(1)+'" r="2.5" fill="'+color+'"><title>'+esc(name+' · '+fmtDate(p[0])+' · '+fmtNumber(p[2])+' '+unit+' · '+p[1]+' observations')+'</title></circle>').join('');
-      return '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.1" '+(idx%2?'stroke-dasharray="5 3"':'')+'/>'+dots;
+      return '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.1" stroke-dasharray="'+linePattern(result,line)+'"/>'+dots;
     }).join('');
     return '<svg viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+esc(metrics[metric][0]+' over time. Values are also available in the measurement table.')+'">'+axis+dates+traces+'</svg>';
   }
-  function draw(root, data, metric, selectedHost, drive) {
+  function draw(area, data, metric, selectedHost, drive) {
     const unit=metrics[metric][1];
     const lines=data.series.filter(s => s.metric.split(':')[0]===metric && (!selectedHost || s.host===selectedHost)
       && (!metric.startsWith('disk') || !drive || s.metric.slice(s.metric.indexOf(':')+1)===drive));
-    const area=root.querySelector('.cu-result');
+    const title='<h2>'+esc(metrics[metric][0])+'</h2>';
     if (!lines.length) {
-      area.innerHTML='<p class="cu-empty">No measurements for this selection. Choose a different metric, host, or date range.</p>';
+      area.innerHTML=title+'<p class="cu-empty">No measurements for this selection. Choose a different metric, host, or date range.</p>';
       return;
     }
-    const summary=lines.map((line,idx) => {
+    const summary=lines.map(line => {
       const point=line.points[line.points.length-1];
-      return '<div class="cu-stat" style="--cu-line:'+colors[idx%colors.length]+'"><span>'+esc(label(line))+'</span><strong>'+esc(fmtNumber(point[5]))+' <small>'+unit+'</small></strong><time>Latest · '+esc(fmtDate(point[6]))+'</time></div>';
+      return '<div class="cu-stat" style="--cu-line:'+hostColor[line.host]+'"><span>'+esc(label(line))+'</span><strong>'+esc(fmtNumber(point[5]))+' <small>'+unit+'</small></strong><time>Latest · '+esc(fmtDate(point[6]))+'</time></div>';
     }).join('');
-    area.innerHTML='<p class="cu-description">'+esc(metrics[metric][2])+'</p><div class="cu-stats">'+summary+'</div>'+
-      '<div class="cu-chart">'+plot(data,lines,metric,unit)+'</div>'+
+    area.innerHTML=title+'<p class="cu-description">'+esc(metrics[metric][2])+'</p><div class="cu-stats">'+summary+'</div>'+
+      legend(data,lines)+'<div class="cu-chart">'+plot(data,lines,metric,unit)+'</div>'+
       '<p class="cu-help">Each point averages observed five-minute intervals. Gaps indicate missing observations. Daily, weekly, and monthly intervals begin at midnight in Denver.</p>'+
       '<details class="cu-details"><summary>Measurements and ranges</summary><div class="cu-table"></div></details>';
     const details=area.querySelector('details');
@@ -88,8 +101,9 @@ window.ComputeUsage = (() => {
     root.innerHTML='<header class="cu-heading"><h1>Compute usage</h1><p>Explore CPU, GPU, memory, and storage measurements across the laptop and Mac Studio.</p></header>'+
       '<form class="cu-form"><div class="cu-presets" aria-label="Time range">'+[['1','Hour'],['24','Day'],['168','Week'],['720','30 days'],['hours','Past hours'],['custom','Dates']].map(([v,l])=>'<button type="button" data-range="'+v+'" aria-pressed="'+(v==='24')+'">'+l+'</button>').join('')+'</div>'+
       '<div class="cu-range"><label data-custom-hours hidden>Past hours<input type="number" min="1" max="876000" step="1" value="48" name="hours"></label><label data-custom-date hidden>From<input type="datetime-local" name="from"></label><label data-custom-date hidden>Until<input type="datetime-local" name="until"></label><label>Chart interval<select name="bucket"><option value="auto">Automatic</option>'+Object.entries(intervals).map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select></label><button type="submit">Update chart</button></div></form>'+
-      '<div class="cu-view"><div class="cu-fields"><label>Metric<select name="metric">'+Object.entries(metrics).map(([k,d])=>'<option value="'+k+'">'+d[0]+'</option>').join('')+'</select></label><label>Host<select name="host"><option value="">Both Macs</option><option value="laptop">Laptop</option><option value="studio">Mac Studio</option></select></label><label data-drive hidden>Volume<select name="drive"></select></label></div>'+
+      '<div class="cu-view"><div class="cu-fields"><label>Metric<select name="metric"><option value="all">All metrics</option>'+Object.entries(metrics).map(([k,d])=>'<option value="'+k+'">'+d[0]+'</option>').join('')+'</select></label><label>Host<select name="host"><option value="">Both Macs</option><option value="laptop">Laptop</option><option value="studio">Mac Studio</option></select></label><label data-drive hidden>Volume<select name="drive"></select></label></div>'+
       '<p class="cu-status" role="status"></p><div class="cu-result"></div><details class="cu-details cu-coverage" hidden><summary>Recording history</summary><div></div></details></div>';
+    root.querySelector('[name="metric"]').value='cpu';
     let range='24',result=null,req=0;
     const form=root.querySelector('form'), status=root.querySelector('.cu-status');
     const field=name=>root.querySelector('[name="'+name+'"]');
@@ -100,11 +114,18 @@ window.ComputeUsage = (() => {
       if(!result)return;
       const metric=field('metric').value,host=field('host').value, drives=field('drive');
       const selected=drives.value;
-      const volumes=[...new Set(result.series.filter(s=>s.metric.startsWith(metric+':')&&(!host||s.host===host)).map(s=>s.metric.slice(s.metric.indexOf(':')+1)))].sort();
+      const volumes=[...new Set(result.series.filter(s=>(metric==='all'?s.metric.startsWith('disk'):s.metric.startsWith(metric+':'))&&(!host||s.host===host)).map(s=>s.metric.slice(s.metric.indexOf(':')+1)))].sort();
       drives.innerHTML='<option value="">All volumes</option>'+volumes.map(v=>'<option>'+esc(v)+'</option>').join('');
       if(volumes.includes(selected))drives.value=selected;
-      root.querySelector('[data-drive]').hidden=!metric.startsWith('disk');
-      draw(root,result,metric,host,drives.value);
+      root.querySelector('[data-drive]').hidden=metric!=='all'&&!metric.startsWith('disk');
+      const area=root.querySelector('.cu-result');
+      const charts=(metric==='all'?Object.keys(metrics):[metric]).map(key=>{
+        const chart=document.createElement('section');
+        chart.className='cu-metric';
+        draw(chart,result,key,host,drives.value);
+        return chart;
+      });
+      area.replaceChildren(...charts);
     }
     async function refresh() {
       const seq=++req, endNow=Math.floor(Date.now()/1000)+1;
