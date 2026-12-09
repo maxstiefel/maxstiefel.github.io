@@ -1,0 +1,56 @@
+.technical-summary, .framework-explorer {margin-block:1.1rem;padding:clamp(1rem,2.5vw,2rem)}
+.technical-summary h2, .framework-explorer h2 {margin-top:0}
+.technical-summary h3 {font-size:1.02rem;margin:1.25rem 0 .25rem}
+.technical-summary p, .framework-explorer > p, .framework-inspector p {line-height:1.58;max-width:84ch}
+.technical-summary dl, .framework-evaluation dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem;margin:.65rem 0}
+.technical-summary dl > div {padding:.75rem 1rem;border-left:.2rem solid #91b3a1;background:#f2f7f3}
+.technical-summary dt, .framework-evaluation dt {font-weight:650}
+.technical-summary dd, .framework-evaluation dd {margin:.4rem 0 0;line-height:1.5}
+.technical-summary .scope-status {display:inline-block;margin-top:.3rem}
+.framework-link {display:inline-block;color:#15583f;font-weight:650;margin:.3rem 0}
+.framework-layout {display:grid;grid-template-columns:minmax(13.6rem,.75fr) minmax(0,1.5fr);align-items:start;gap:clamp(1rem,2.6vw,2.5rem);margin-top:1.2rem}
+.framework-map {position:relative;padding-left:2.6rem}
+.framework-rail {position:absolute;left:0;top:0;width:2.6rem;height:100%;overflow:visible;pointer-events:none}
+.framework-rail path {fill:none;stroke:#9aafa4;stroke-width:1.3px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.framework-rail path.connected {stroke:#28784f;stroke-width:2px}
+.framework-nodes {display:grid;grid-auto-rows:1fr;gap:0}
+.framework-step {position:relative;display:flex;gap:.65rem;align-items:center;text-align:left;line-height:1.3;font:inherit;font-weight:600;font-size:.94rem;color:#244c3c;background:#fff;border:1px solid #bdcec4;border-radius:.6rem;min-height:3.45rem;margin:.35rem 0;padding:.55rem .65rem;width:100%;box-shadow:none;cursor:pointer}
+.framework-number {align-items:center;justify-content:center;display:inline-flex;flex:0 0 1.65rem;height:1.65rem;color:#365b49;background:#ecf3ed;border-radius:50%;font-size:.82rem;font-variant-numeric:tabular-nums}
+.framework-step:hover, .framework-step[aria-pressed=true] {color:#123c2a;background:#e7f1e9;border-color:#44805c}
+.framework-step[aria-pressed=true] {box-shadow:inset 3px 0 #2c724d}
+.framework-step[aria-pressed=true] .framework-number {background:#235e42;color:#fff}
+.framework-inspector {min-width:0;border:1px solid #cbdbcf;border-top:.23rem solid #33764f;border-radius:.65rem;padding:clamp(.85rem,1.7vw,1.35rem);background:#fbfdfb;scroll-margin-top:1rem}
+.framework-inspector .eyebrow {margin:0;color:#44654f}
+.framework-inspector h3 {margin:.25rem 0 .55rem;line-height:1.25}
+.framework-inspector > p {margin:.4rem 0 .85rem}
+.framework-connections {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.85rem;margin:1rem 0}
+.framework-connections dt {font-size:.79rem;font-weight:650;color:#425f4c}
+.framework-connections dd {margin:.35rem 0 0;display:flex;align-items:flex-start;flex-direction:column;gap:.3rem}
+.framework-connections button {text-align:left;white-space:normal;padding:.36rem .55rem;font:inherit;font-size:.85rem;line-height:1.4;color:#1c573b;background:white;border:1px solid #b9cdbd;border-radius:.4rem;cursor:pointer}
+.framework-inventory {border-top:1px solid #d4e0d5;margin-top:.7rem}
+.framework-inventory summary {cursor:pointer;padding:.65rem 0;font-weight:650}
+.framework-inventory summary small {color:var(--muted);margin-left:.35rem}
+.framework-inventory ul {padding:0;margin:0;list-style:none}
+.framework-inventory li {padding:.55rem 0}
+.framework-inventory li + li {border-top:1px solid #e2eae3}
+.framework-inventory p {margin:.25rem 0 0;font-size:.91rem}
+.framework-coverage {color:var(--muted)}
+.framework-status {display:inline-block;font-size:.77rem;background:#eef2ee;border-radius:.3rem;padding:.12rem .4rem;margin-left:.18rem;color:#3c5947}
+.framework-targets li {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.3rem .5rem}
+.framework-targets a {color:#17593d}
+.framework-evaluation {border-top:1px solid #d4e0d5;padding-top:.8rem;margin-top:.8rem}
+.framework-evaluation h4 {margin:.2rem 0}
+.framework-evaluation dl {display:block;font-size:.92rem}
+.framework-evaluation dl > div + div {margin-top:.65rem}
+.framework-evaluation dd {margin:.15rem 0 0}
+.framework-explorer button:focus-visible, .framework-explorer summary:focus-visible, .framework-inspector h3:focus-visible {outline:2px solid #2e7756;outline-offset:2px}
+@media (max-width:680px) {
+  .framework-layout, .technical-summary dl {grid-template-columns:minmax(0,1fr)}
+  .framework-layout {gap:.85rem}
+  .framework-step {min-height:2.75rem;margin:.22rem 0}
+}
+@media print {
+  .framework-layout {display:block}
+  .framework-inspector {margin-top:1rem}
+  .framework-map {break-inside:avoid}
+}

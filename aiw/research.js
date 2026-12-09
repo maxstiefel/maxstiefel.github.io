@@ -47,34 +47,12 @@ function modelGuide(p) {
     '<article class="guide-lead"><div class="eyebrow">Model overview</div><h2>'+esc(g.modelName || 'What the model does')+'</h2>'+
     (g.fullName?'<p class="model-full-name">'+esc(g.fullName)+'</p>':'')+'<p>' +
     esc(g.plainSummary) +
-    "</p></article>" + modelScope(p) +
-    '<div class="panel flow"><h2>Technical summary</h2><p>' +
-    esc(g.technicalSummary) +
-    "</p></div>" +
-    section("Modeling framework") +
-    '<div class="pipeline">' +
-    (g.steps || [])
-      .map(
-        (s, i) =>
-          '<details class="pipeline-step" ' +
-          (i === 0 ? "open" : "") +
-          '><summary><span class="step-index">' +
-          (i + 1) +
-          "</span>" +
-          esc(s.name) +
-          "</summary><p>" +
-          esc(s.description) +
-          "</p></details>",
-      )
-      .join("") +
-    "</div>" +
+    "</p></article>" +
+    ModelFramework.render(p) + modelScope(p) +
     inputTable("Input datasets", g.inputs) +
     inputTable("How surface and canopy fuels are represented", g.fuelInputs) +
     (p.researchPriorities?.length ? detailList("Current research priorities", p.researchPriorities) : "") +
-    '<div class="two guide-notes">' +
-    detailList("Capabilities", g.capabilities) +
-    detailList("Limitations", g.limitations) +
-    "</div>"
+    detailList("Capabilities", g.capabilities)
   );
 }
 function selectList(label, attr, options) {
@@ -302,6 +280,10 @@ function validationReport(p) {
 }
 function wireResearchViews() {
   wireExhibits();
+  document.querySelectorAll("[data-framework]").forEach(el => {
+    const model = rows("climatecheck").find(row => row.id === el.dataset.framework);
+    if (model) ModelFramework.bind(el, model);
+  });
   const copyPrompt = document.querySelector("[data-copy-combined-prompt]");
   if (copyPrompt) copyPrompt.onclick = async () => {
     try {

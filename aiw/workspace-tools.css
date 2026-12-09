@@ -28,3 +28,16 @@
 .token-requests details { margin-block: 1rem; }
 .token-requests summary { cursor: pointer; }
 .token-requests blockquote { margin: .5rem 0 1rem; padding-inline-start: 1rem; border-inline-start: 3px solid var(--border); line-height: 1.55; }
+.task-inbox .tabs a span {font-variant-numeric:tabular-nums;opacity:.76;margin-left:.25rem}
+.task-group {margin:1.5rem 0 2rem}
+.task-group h2 {margin:0 0 .65rem}
+.task-group ul {list-style:none;padding:0;margin:0;display:grid;gap:.55rem}
+.task-group .panel {display:flex;gap:1.4rem;align-items:center;justify-content:space-between}
+.task-detail {min-width:0;overflow-wrap:anywhere}
+.task-detail h3 {font-size:1.08rem;line-height:1.4;margin:.3rem 0}
+.task-detail p {margin:.28rem 0;line-height:1.5}
+.task-paper {font-style:italic;color:var(--muted)}
+.task-unlock {font-size:.92rem}
+.task-unlock strong {margin-right:.3rem}
+.task-group .button,.task-group button {flex:none}
+@media(max-width:700px){.task-group .panel {align-items:start;flex-direction:column;gap:.65rem}}

@@ -12,6 +12,7 @@ const titles = {
   products: "Product library",
   methods: "Methods document",
   inbox: "Decision inbox",
+  tasks: "Task inbox",
   usage: "LLM usage",
   reviews: "AIW reviews",
   reviewers: "External review",
@@ -24,6 +25,15 @@ const descriptions = {
   academic: "Article development, research findings, and manuscript abstracts.",
 };
 const shapes = {
+  tasks: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zm-1 9 2 2 5-5m-6 8h6"/>',
+  "token-requests": '<path d="M3 5h14v10H9l-4 4v-4H3z"/><circle cx="17" cy="15" r="4"/><path d="M17 13v4"/>',
+  maintenance: '<path d="M20 4a5 5 0 0 1-6 7L7 19a2 2 0 0 1-3-3l8-7a5 5 0 0 1 6-6l-3 3 2 2z"/>',
+  restart: '<path d="M12 2v9m-5-7a8 8 0 1 0 10 0"/>',
+  compute: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  products: '<path d="m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/>',
+  reviewers: '<circle cx="8" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2M14 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 5 5"/>',
+  methods: '<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6"/>',
+  cv: '<rect x="2" y="5" width="20" height="15" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 17a3 3 0 0 1 6 0m3-7h5m-5 4h4"/>',
   usage: '<path d="M3 3v17h18"/><path d="m5 15 5-6 4 2 6-7"/>',
   reviews:
     '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4m8-4v4M7 10h10m-10 4h8"/>',
@@ -571,7 +581,7 @@ function projectView(p, tab, ref) {
     '</section><section class="panel flow"><div class="eyebrow">Direction</div><h2>Next work</h2><p class="plain">' +
     esc(p.next || "Next step pending.") +
     "</p>" +
-    (p.gate ? pill("Next gate · " + p.gate) : "") +
+    (cc && p.roadmapStatus && p.roadmapStatus!==p.status ? modelStageBadge(p) : (p.gate ? pill("Next gate · " + p.gate) : "")) +
     "</section></div>";
   if (cc) h += modelScope(p);
   if (cc && p.modelGuide?.plainSummary)
@@ -818,7 +828,7 @@ function route() {
       brand.innerHTML='<span class="climate-wordmark"><img src="./climatecheck-review-logo.svg" alt="ClimateCheck" width="240" height="30"><sup>™</sup></span><span class="brand-sub">observatory</span>';
       brand.href="#climatecheck";
     }
-    nav.innerHTML='<div class="nav-title">Workspace</div><a data-nav="climatecheck" href="#climatecheck">Models</a><a data-nav="products" href="#products">Product library</a><a data-nav="methods" href="#methods">Methods document</a>';
+    nav.innerHTML='<div class="nav-title">Workspace</div><a data-nav="climatecheck" href="#climatecheck">'+icon("climatecheck")+'Models</a><a data-nav="products" href="#products">'+icon("products")+'Product library</a><a data-nav="methods" href="#methods">'+icon("methods")+'Methods document</a>';
     document.querySelector(".rail-end").hidden=true;
     document.querySelector("#unlock-form p").textContent="Use the ClimateCheck access key supplied with your invitation.";
     document.querySelector(".breadcrumb").firstChild.textContent="ClimateCheck ";
@@ -841,6 +851,7 @@ function route() {
     : g === "restart" ? '<section id="restart-controls"></section>'
     : g === "compute" ? '<section id="compute-usage"></section>'
     : g === "maintenance" ? AIMaintenance.panel()
+    : g === "tasks" ? TaskInbox.render({projects: records(), questions, reviewDocuments: data.reviewDocuments, reviewActivity: data.reviewActivity, group: id, href})
     : g === "previews" ? AudiencePreviews.panel(data)
     : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{},records()):lockline())
     : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"
@@ -996,7 +1007,7 @@ async function unlock(s) {
   if (!climateGuest) void refreshAnswerReceipts(snapshot).then(changed=>{
     if (!changed || data!==snapshot) return;
     $("#inbox-count").textContent=allQuestions().length;
-    if (["","#overview","#inbox","#academic","#climatecheck"].includes(location.hash) || location.hash.includes("/questions")) route();
+    if (["","#overview","#inbox","#academic","#climatecheck"].includes(location.hash) || location.hash.split("/")[0]==="#tasks" || location.hash.includes("/questions")) route();
   });
 }
 async function decryptSnapshot(key, box) {
