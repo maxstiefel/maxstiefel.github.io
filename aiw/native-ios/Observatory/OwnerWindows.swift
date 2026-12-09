@@ -1,6 +1,14 @@
 import SwiftUI
 import WebKit
 
+private final class PreviewBridge: NSObject, WKScriptMessageHandler {
+    weak var host: OwnerWindowController?
+    init(_ host: OwnerWindowController) { self.host = host }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        host?.previewAction(message)
+    }
+}
+
 /// The owner and each practice preview keep an independent browsing context.
 struct OwnerWindows: UIViewControllerRepresentable {
     let url: URL
@@ -50,7 +58,9 @@ final class OwnerWindowController: UIViewController, WKUIDelegate, WKNavigationD
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             bar.heightAnchor.constraint(equalToConstant: 44)
         ])
-        newPage(WKWebViewConfiguration()).load(URLRequest(url: initial))
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(PreviewBridge(self), name: "observatoryPreview")
+        newPage(configuration).load(URLRequest(url: initial))
     }
 
     private func newPage(_ configuration: WKWebViewConfiguration) -> WKWebView {
@@ -101,7 +111,23 @@ final class OwnerWindowController: UIViewController, WKUIDelegate, WKNavigationD
     }
 
     private func inWorkspace(_ url: URL) -> Bool {
-        url.scheme == "https" && url.host == "maxstiefel.github.io" && url.port == nil && url.path.hasPrefix("/aiw/")
+        url.scheme == "https" && url.host == "maxstiefel.github.io" && url.port == nil && (url.path == "/aiw" || url.path.hasPrefix("/aiw/"))
+    }
+
+    fileprivate func previewAction(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let view = message.webView,
+              let origin = message.frameInfo.request.url, inWorkspace(origin),
+              let body = message.body as? [String: Any] else { return }
+        if view === pages.first, ["/aiw", "/aiw/", "/aiw/index.html"].contains(origin.path),
+           let target = body["open"] as? String, let url = URL(string: target), inWorkspace(url),
+           url.path == "/aiw/preview-window.html", url.user == nil, url.password == nil {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.userContentController.add(PreviewBridge(self), name: "observatoryPreview")
+            newPage(configuration).load(URLRequest(url: url))
+        } else if (body["close"] as? Bool) == true, origin.path == "/aiw/preview-window.html" {
+            closePage(view)
+        }
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,

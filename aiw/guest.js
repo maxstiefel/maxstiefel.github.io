@@ -56,9 +56,13 @@ function modelStageGuide() {
 function modelStageBadge(model){
   const index=modelStages.findIndex(([key])=>key===model.status);
   const gate={G0:"scope approval",G1:"methodology review",G2:"validation sign-off",G3:"release approval"}[model.gate];
-  const parent=model.roadmapStatus&&model.roadmapStatus!==model.status?'Parent roadmap · '+stageLabel(model.roadmapStatus):'';
+  const meteorology=model.roadmapProduct==='High-Resolution Meteorological' || (!model.roadmapProduct && (model.trackerId==='P-12' || model.id==='wind'));
+  const parentName=meteorology?'High-resolution meteorology program':model.roadmapProduct || 'Parent program';
+  const parent=model.roadmapStatus&&model.roadmapStatus!==model.status?parentName+' stage · '+stageLabel(model.roadmapStatus):'';
+  const approval=parent && model.roadmapStatus==='scoping' && model.gate==='G0'
+    ? 'The program is defining its geography, deliverables, and acceptance criteria. G0 records Nicole and Cal’s approval of that scope.' : '';
   return (index===-1?pill(stageLabel(model.status)):pill('Stage '+(index+1)+' of 5 · '+modelStages[index][1]))+
-    ([parent,gate?'Next gate · '+model.gate+' '+gate:''].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(''));
+    ([parent,gate?(parent?'Program approval pending · ':'Next approval · ')+model.gate+' '+gate:'',approval].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(''));
 }
 
 function modelDirectory(models) {
@@ -139,6 +143,7 @@ function guestRoute(g,id,tab) {
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],["validation","Validation"]],selected,["climatecheck",id])+
+      (model.roadmapStatus && model.roadmapStatus!==model.status?'<div class="model-stage-note">'+modelStageBadge(model)+'</div>':'')+
       guideBriefLinks(model)+(selected==="validation"?evidence(model,"validation"):modelGuide(model));
   }else main.innerHTML=heading("ClimateCheck","Models","Explore model development, input datasets, and validation results.")+modelDirectory(rows("climatecheck"));
   const doc=data.reviewDocuments.find(x=>x.id===(g==="methods"?"methods":model?"model/"+model.id:""));

@@ -365,10 +365,10 @@ window.ReviewerOwner = (() => {
     context=options;
     if(listener)return;listener=true;
     document.addEventListener("click",e=>{
-      const b=e.target.closest("[data-review-document],[data-prepare-academic],[data-manage-feedback]"); if(!b)return;
-      const doc=context.docs.find(d=>d.id===(b.dataset.reviewDocument||b.dataset.prepareAcademic||b.dataset.manageFeedback));
+      const b=e.target.closest("[data-review-document],[data-prepare-academic],[data-manage-feedback],[data-returned-review]"); if(!b)return;
+      const doc=context.docs.find(d=>d.id===(b.dataset.reviewDocument||b.dataset.prepareAcademic||b.dataset.manageFeedback||b.dataset.returnedReview));
       if(b.dataset.manageFeedback && doc && context.key){manageFeedback(doc);return;}
-      if(doc?.kind==="manuscript"){
+      if(doc?.kind==="manuscript"&&!b.dataset.returnedReview){
         if(b.dataset.prepareAcademic)managePaper(doc);else liveReader(doc);
         return;
       }

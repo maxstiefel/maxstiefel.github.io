@@ -9,7 +9,29 @@
     let value="";for(const n of new Uint8Array(bytes))value+=String.fromCharCode(n);
     return btoa(value).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
   };
-  close.onclick=()=>window.close();
+  const launch=params.get("launch");
+  if(window.BroadcastChannel && /^[0-9a-f-]{36}$/.test(launch||"")){
+    const channel=new BroadcastChannel("observatory-preview-"+launch);
+    channel.postMessage("opened");channel.close();
+  }
+  let closed=false,release;
+  close.onclick=async()=>{
+    if(closed)return;
+    closed=true;
+    frame.remove();fullscreen.hidden=true;close.hidden=true;
+    history.replaceState(null,"",location.pathname);
+    document.title=title.textContent="Preview closed";
+    status.textContent="This practice session has ended. You can close this tab.";
+    if(release){
+      // Give the disposable room time to clear, even in browsers that immediately tear down a closing page.
+      await Promise.race([release().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,700))]);
+    }
+    const native=window.webkit?.messageHandlers?.observatoryPreview;
+    if(native){native.postMessage({close:true});return;}
+    // Older standalone hosts could follow a direct preview link inside the owner's window.
+    try{if("aiw-owner-tab" in sessionStorage){location.replace("./#previews");return;}}catch{}
+    window.close();
+  };
   if(document.fullscreenEnabled){
     const label=()=>{fullscreen.textContent=document.fullscreenElement?"Exit full screen":"Enter full screen";};
     fullscreen.hidden=false;document.addEventListener("fullscreenchange",label);
@@ -38,8 +60,10 @@
       if(result.error)throw Error(result.error);
       return result;
     }
+    if(closed)return;
+    release=()=>request({op:"close"});
     const access=await request({op:"open"}),climate=access.scope==="climatecheck";
-    close.onclick=()=>{void request({op:"close"}).catch(()=>{});window.close();};
+    if(closed)return;
     window.addEventListener("message",event=>{
       const port=event.ports[0];
       if(event.origin!==location.origin||event.source!==frame.contentWindow||!port)return;
@@ -62,5 +86,5 @@
     frame.src=climate?"./?access=climatecheck&practice=1#"+new URLSearchParams({key:access.key,view:"climatecheck"}):
       "./academic-room.html?practice=1#"+new URLSearchParams({room:access.room});
     frame.hidden=false;status.textContent="";
-  }catch(err){status.textContent=err.message;}
+  }catch(err){if(!closed)status.textContent=err.message;}
 })();
