@@ -37,7 +37,7 @@ const DecisionControls = (() => {
       '<label>Your response<textarea required maxlength="10000" placeholder="Select an option or write your own response. You can add conditions here.">'+esc(saved)+'</textarea></label>';
   }
   function toggles(open) {
-    return '<div class="decision-tools"><button type="button" data-decision-toggle="answer" aria-expanded="'+open+'">Answer question</button>'+
+    return '<div class="decision-tools"><button type="button" data-decision-toggle="answer" aria-expanded="'+open+'">'+(open?'Hide answers':'Answer question')+'</button>'+
       '<button type="button" data-decision-toggle="explain" aria-expanded="false">Explain this question</button></div>'+
       '<section class="decision-explanation" aria-label="Question explanation" hidden></section>';
   }
@@ -118,6 +118,7 @@ const DecisionControls = (() => {
     const panel=card.querySelector(answer?'.answer-form':'.decision-explanation');
     panel.hidden=!panel.hidden;
     trigger.setAttribute('aria-expanded',String(!panel.hidden));
+    if(answer)trigger.textContent=panel.hidden?'Answer question':'Hide answers';
     if(answer || panel.hidden)return;
     const p=records().find(p=>p.group===card.dataset.group && p.id===card.dataset.project);
     const q=p?.questions.find(q=>q.id===card.dataset.ref);

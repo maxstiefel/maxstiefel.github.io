@@ -33,6 +33,7 @@ const ObservatoryQuestions = (() => {
       for(const r of g.steps||[])addP(r.name,r.description,"guide","method model workflow");
       for(const r of [...(g.inputs||[]),...(g.fuelInputs||[])])addP(r.name,join(r.role,r.coverage,r.status),"guide","input data fuel");
       for(const r of g.capabilities||[])addP("Capabilities",r,"guide","capability output");
+      (p.modelScope?.items||[]).forEach((r,i)=>addP(r.name,r.status+". "+r.note,"guide/scope-"+i,"model scope status intended output capability "+r.group));
       for(const r of g.limitations||[])addP("Model limitations",r,"guide","limit gap");
       for(const r of p.validationSummary||[])addP(r.title,r.text,"validation","validation result");
       for(const r of p.validationGlossary||[])addP(r.term,r.meaning,"validation","meaning glossary");
