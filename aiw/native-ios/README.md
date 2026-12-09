@@ -2,6 +2,8 @@
 
 The native app keeps invitations together on your device. A ClimateCheck invitation opens the shared model portfolio. A review invitation opens the article or model room selected by its owner. The hosted workspace shows the latest published version and connects to the same live discussion as the desktop site.
 
+In the owner workspace, choose **Preview views**, select a reviewer audience, and tap **Open preview in new window**. Use **Windows** at the top to return to the owner page, switch between open papers and ClimateCheck, or close an individual preview.
+
 ## Open a workspace
 
 1. Open **Observatory**, tap **Add workspace**, and select **Invitation link**.

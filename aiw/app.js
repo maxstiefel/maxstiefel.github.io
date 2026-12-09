@@ -5,6 +5,7 @@ const titles = {
   overview: "Overview",
   cv: "Academic CV",
   compute: "Compute usage",
+  restart: "Restart readiness",
   maintenance: "Fix AIW",
   "token-requests": "Token requests",
   previews: "Preview views",
@@ -572,6 +573,7 @@ function projectView(p, tab, ref) {
     "</p>" +
     (p.gate ? pill("Next gate · " + p.gate) : "") +
     "</section></div>";
+  if (cc) h += modelScope(p);
   if (cc && p.modelGuide?.plainSummary)
     h +=
       '<div class="guide-preview"><div><h3>About this model</h3><p>' +
@@ -620,6 +622,7 @@ function qkey(p, q) {
 function question(p, q) {
   const k = qkey(p, q),
     item = pending.get(k),
+    showAnswers = !!(q.choices?.length || item || location.hash.endsWith("/" + encodeURIComponent(q.id))),
     ticket = item?.packet?.ticket,
     receipt = data.delivery?.[ticket],
     delivery = receipt?.status || item?.status,
@@ -647,8 +650,8 @@ function question(p, q) {
     esc(q.id) +
     '</span></div>' + DecisionControls.questionText(q) +
     DownloadHandoff.panel(q) +
-    DecisionControls.toggles(!!item || location.hash.endsWith("/" + encodeURIComponent(q.id))) +
-    '<form class="answer-form flow"' + (item || location.hash.endsWith("/" + encodeURIComponent(q.id)) ? '' : ' hidden') + '>' +
+    DecisionControls.toggles(showAnswers) +
+    '<form class="answer-form flow"' + (showAnswers ? '' : ' hidden') + '>' +
     DecisionControls.answerFields(q, item?.packet?.answer || "") +
     '<div class="actions"><button class="primary" type="submit">Send answer</button><span class="meta">Uses the project’s current question reference.</span></div><div class="reply-status state" role="status">' +
     esc(desc[delivery] || "") +
@@ -757,6 +760,14 @@ function inboxRows() {
     (!qq.length ? '<p class="empty">No matching questions.</p>' : "");
 }
 function wireModelAnnotations(group,id,tab,ref) {
+  if (group === "climatecheck" && /^scope-\d+$/.test(ref || "")) {
+    const target = document.getElementById(ref);
+    if (target) {
+      target.closest("details").open = true;
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:"center"});
+    }
+  }
   let docId, page, title, edition, scope=main;
   if(group==="climatecheck" && id){
     const model=rows("climatecheck").find(row=>row.id===id);
@@ -827,6 +838,7 @@ function route() {
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
     g === "token-requests" ? '<section id="token-requests"></section>'
+    : g === "restart" ? '<section id="restart-controls"></section>'
     : g === "compute" ? '<section id="compute-usage"></section>'
     : g === "maintenance" ? AIMaintenance.panel()
     : g === "previews" ? AudiencePreviews.panel(data)
@@ -885,6 +897,7 @@ function route() {
   wireModelDirectory();
   if(g==="usage")SubscriptionThrottle.mount($("#subscription-throttle"),ObservatoryOwnerCommand);
   if(g==="token-requests")TokenRequests.mount($("#token-requests"),ObservatoryOwnerCommand);
+  if(g==="restart")RestartControls.mount($("#restart-controls"),ObservatoryOwnerCommand);
   if(g==="compute")ComputeUsage.mount($("#compute-usage"));
   if(g==="maintenance")AIMaintenance.bind(ObservatoryOwnerCommand,data.combinedReviewPrompt);
   if(g==="previews")AudiencePreviews.bind(data);

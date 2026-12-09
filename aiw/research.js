@@ -15,11 +15,30 @@ function inputTable(title, rows) {
   return section(title) + '<div class="panel tablewrap"><table class="evidence-table"><thead><tr><th scope="col">Dataset</th><th scope="col">Use in model</th><th scope="col">Coverage</th><th scope="col">Use today</th></tr></thead><tbody>' +
     rows.map(r=>'<tr><th scope="row">'+esc(r.name)+'</th><td>'+esc(r.role)+'</td><td>'+esc(r.coverage)+'</td><td>'+esc(r.status || "See study")+'</td></tr>').join("") + '</tbody></table></div>';
 }
+function modelScope(p) {
+  const scope = p.modelScope || {}, items = scope.items || [];
+  if (!items.length) return '<section class="panel model-scope"><h2>Model scope</h2><p>The capability and output register is unavailable for this edition.</p></section>';
+  const groups = new Map();
+  items.forEach((item, index) => {
+    if (!groups.has(item.group)) groups.set(item.group, []);
+    groups.get(item.group).push({item, index});
+  });
+  let html = '<section class="panel model-scope"><header><h2>Model scope</h2><p>Intended capabilities and outputs · Assessed '+esc(scope.assessed)+'</p></header>';
+  if (!scope.scopeVerified) html += '<p class="warnings">The scope document changed or is unavailable. The listed targets reflect the last assessment.</p>';
+  for (const [label, entries] of groups) {
+    html += '<details class="scope-group"'+(entries[0].index===0?' open':'')+'><summary>'+esc(label)+' <small>'+entries.length+'</small></summary><ul>';
+    for (const {item, index} of entries) {
+      html += '<li id="scope-'+index+'" tabindex="-1"><div class="scope-item"><strong>'+esc(item.name)+'</strong><span class="scope-status">'+esc(item.status)+'</span></div><p>'+esc(item.note)+'</p></li>';
+    }
+    html += '</ul></details>';
+  }
+  return html+'</section>';
+}
 function modelGuide(p) {
   const g = p.modelGuide;
   if (!g?.plainSummary)
     return (
-      '<p class="empty">Model documentation is being verified.</p>' +
+      modelScope(p)+'<p class="empty">Model documentation is being verified.</p>' +
       [...new Set((p.evidenceWarnings || []).map(evidenceNotice))]
         .map((s) => '<p class="warnings">' + esc(s) + "</p>")
         .join("")
@@ -28,7 +47,7 @@ function modelGuide(p) {
     '<article class="guide-lead"><div class="eyebrow">Model overview</div><h2>'+esc(g.modelName || 'What the model does')+'</h2>'+
     (g.fullName?'<p class="model-full-name">'+esc(g.fullName)+'</p>':'')+'<p>' +
     esc(g.plainSummary) +
-    "</p></article>" +
+    "</p></article>" + modelScope(p) +
     '<div class="panel flow"><h2>Technical summary</h2><p>' +
     esc(g.technicalSummary) +
     "</p></div>" +

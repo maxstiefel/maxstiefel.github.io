@@ -216,7 +216,9 @@ private struct ObservatoryHome: View {
                 try save(next)
             }
         }
-        .fullScreenCover(item: $page) { room in Browser(url: room.address).ignoresSafeArea() }
+        .fullScreenCover(item: $page) { room in
+            if room.kind == .owner { OwnerWindows(url: room.address).ignoresSafeArea() }
+            else { Browser(url: room.address).ignoresSafeArea() } }
     }
 }
 
