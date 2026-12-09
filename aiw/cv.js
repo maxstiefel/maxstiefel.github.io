@@ -19,10 +19,9 @@ function cvPage() {
     (entries.length?'<h3>Items to confirm</h3>'+entries.map((c,i)=>'<article><p><strong>'+sourceLink(c)+'</strong></p><p class="meta">'+esc(c.kind)+'</p>'+
        '<div class="methods-actions"><button type="button" data-cv-confirm="'+i+'">Review entry</button><button type="button" data-cv-dismiss="'+i+'">Dismiss</button></div></article>').join(""):'')+
     '<div data-cv-editor></div></section>';
-  content+='<details class="panel"><summary>Sources and monitoring</summary><p>New journal records with a matching author and institution enter the CV automatically. Other publication matches, organizer notices, and new presentation files can be reviewed here. Conferences attended without a public record can be entered above.</p>'+
+  content+='<details class="panel"><summary>Publication monitoring</summary><p>New journal records with a matching author and institution enter the CV automatically. Other publication matches, organizer notices, and new presentation files can be reviewed here. Conferences attended without a public record can be entered above.</p>'+
     (monitor.checked ? '<p class="source">Last check · '+esc(date(monitor.checked))+'</p>':'')+
-    '<ul>'+Object.entries(monitor.feeds||{}).map(([name,status])=>'<li>'+esc(name)+' · '+esc(status)+'</li>').join('')+'</ul>'+
-    '<ul>'+(cv.sources||[]).map(s=>'<li><a target="_blank" rel="noopener noreferrer" href="'+esc(s.url)+'">'+esc(s.name)+'</a></li>').join('')+'</ul></details>';
+    '</details>';
   return content;
 }
 function wireCV() {
@@ -49,7 +48,7 @@ function wireCV() {
       '<label>Title or activity <input required name="title" maxlength="600"></label><label>Organizer, institution, or publication <input required name="venue" maxlength="900"></label>'+
       '<label>Date completed <input required name="date" placeholder="YYYY, YYYY-MM, or YYYY-MM-DD" pattern="[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?"></label>'+
       '<label>Authors or additional details <textarea name="detail" rows="3" maxlength="4000"></textarea></label>'+
-      '<label>Public source (optional) <input name="url" type="url" placeholder="https://"></label>'+
+      '<label>Public link (optional) <input name="url" type="url" placeholder="https://"></label>'+
       '<label><span><input type="checkbox" required> I confirm this activity took place and this entry is accurate.</span></label>'+
       '<div class="methods-actions"><button type="submit" class="primary">Save to CV</button><button type="button" data-cv-cancel>Cancel</button></div></form>';
     const form=el.querySelector('form');

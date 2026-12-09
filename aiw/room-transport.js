@@ -52,7 +52,23 @@ function ReviewGateway(params) {
   };
 }
 
+function practiceTransport(room) {
+  if(parent===window)throw Error("Open this preview from the owner workspace.");
+  const chan=new MessageChannel(),pending=new Map();
+  chan.port1.onmessage=e=>{
+    const fn=pending.get(e.data.id);if(fn){pending.delete(e.data.id);fn(e.data);}
+  };
+  parent.postMessage({type:"observatory-practice",room},location.origin,[chan.port2]);
+  return body=>new Promise((resolve,reject)=>{
+    const id=crypto.randomUUID();
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error("The preview connection timed out."));},30000);
+    pending.set(id,r=>{clearTimeout(timer);if(r.error)reject(Error(r.error));else resolve(r.data);});
+    chan.port1.postMessage({id,body});
+  });
+}
+
 function ReviewRoomTransport(params) {
+  if(new URLSearchParams(location.search).get("practice")==="1")return practiceTransport(params.get("room"));
   const room=params.get("room"), author=params.get("access")==="author";
   const encoder=new TextEncoder(), decoder=new TextDecoder();
   const gatewayRequest=ReviewGateway(params);

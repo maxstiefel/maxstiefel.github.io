@@ -37,7 +37,7 @@ function productsPage(id,vid) {
   let html=heading('ClimateCheck','Product library','Compare what clients receive with the models in development. View or download a one-page brief for each version.');
   if (!data) return html+lockline();
   const catalog=data.productCatalog||{}, products=catalog.products||[];
-  const warning=(catalog.warnings||[]).map(v=>'<p class="warnings">'+esc(v)+'</p>').join('');
+  const warning=(catalog.warnings||[]).map(v=>'<p class="warnings">'+esc(evidenceNotice(v))+'</p>').join('');
   const p=products.find(p=>p.id===id);
   if (!p) {
     html+=warning+(catalog.summary?'<p class="lead">'+esc(catalog.summary)+'</p>':'')+'<div class="catalog-filter"><label for="product-find">Find a product</label><input type="search" id="product-find" placeholder="Search by hazard, geography, or release"></div><div class="catalog-grid">';
@@ -52,7 +52,7 @@ function productsPage(id,vid) {
   const versions=p.versions||[],v=versions.find(v=>v.id===vid)||versions[0];
   html='<a class="back" href="#products">All ClimateCheck products</a>'+heading("ClimateCheck product",p.name,p.description);
   if(p.developmentIds?.length)html+='<p>'+p.developmentIds.map(k=>'<a href="'+href('climatecheck',k,'guide')+'">Open the '+esc(rows('climatecheck').find(m=>m.id===k)?.name||k)+' model guide</a>').join(' · ')+'</p>';
-  if(!v)return html+warning+'<p class="empty">The tracker lists this product. A version-specific source is still needed.</p>';
+  if(!v)return html+warning+'<p class="empty">The product is listed. Its edition details are awaiting verification.</p>';
   const chooser='<div class="version-choice"><label for="brief-version">Product version</label><select id="brief-version">'+versions.map(x=>'<option value="'+esc(x.id)+'" '+(x===v?'selected':'')+'>'+esc(x.label)+'</option>').join("")+'</select></div>';
   html+=chooser+briefVersion(p,v);
   html+='<details class="panel version-coverage"><summary>Compare versions and coverage ('+versions.length+')</summary><div class="tablewrap"><table class="evidence-table"><thead><tr><th>Version or surface</th><th>Evidence status</th><th>Geography</th><th>Evidence date</th></tr></thead><tbody>'+

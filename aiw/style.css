@@ -171,7 +171,21 @@ aside {
 .brand.climate-brand {
   display: grid;
   justify-items: start;
-  gap: 7px;
+  gap: 5px;
+}
+.climate-wordmark {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+}
+/* The lettering ends at x=229.36 in the 240-unit logo, just before its registered mark. */
+.climate-wordmark img { clip-path: inset(0 4.3% 0 0); }
+.climate-wordmark sup {
+  position: absolute;
+  right: 0;
+  top: 0;
+  font: 650 .56rem/1 system-ui, sans-serif;
+  color: white;
 }
 .climate-brand img {
   display: block;
@@ -184,7 +198,8 @@ aside {
   letter-spacing: .065em;
 }
 @media (max-width: 730px) {
-  .brand.climate-brand {display: flex; gap: 10px;}
+  .brand.climate-brand {display: grid; gap: 3px;}
+  .climate-wordmark sup {font-size: .42rem;}
   .climate-brand img {width: 116px;}
 }
 aside nav .nav-title {
@@ -1521,6 +1536,7 @@ dialog .primary {
   aside { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   #mobile-menu { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding-inline: .9rem; border: 1px solid #64867a; color: #effff3; background: transparent; }
   aside nav { grid-column: 1/-1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  aside .climate-brand ~ nav .nav-title { display: block; grid-column: 1/-1; margin: .65rem .4rem .15rem; }
   #mobile-menu[aria-expanded="false"] + nav { display: none; }
   aside nav a { min-height: 44px; font-size: .9rem; }
 }
@@ -1750,3 +1766,11 @@ dialog .primary {
 .review-spelling[hidden],.review-spelling span:empty {display:none}
 .review-spelling button {font:inherit}
 .review-spelling .spelling-choices {display:inline-flex;flex-wrap:wrap;gap:.35rem}
+
+/* A 16 px editing size prevents iOS from magnifying the page when a field gains focus. */
+@media (any-pointer: coarse), (max-width: 730px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select, textarea, [contenteditable="true"], [contenteditable="plaintext-only"] {
+    font-size: max(16px, 1em) !important;
+  }
+}

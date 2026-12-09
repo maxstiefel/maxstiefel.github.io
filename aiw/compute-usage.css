@@ -1,0 +1,43 @@
+.compute-history { max-width: 1180px; margin-inline: auto; width: 100%; }
+.compute-history [hidden] { display: none !important; }
+.compute-history .cu-heading { padding-bottom: 1.5rem; }
+.cu-heading p { color: var(--muted); margin-top: .6rem; max-width: 65ch; }
+.cu-form, .cu-view { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: clamp(1rem, 2.5vw, 1.65rem); }
+.cu-form { margin-bottom: .9rem; }
+.cu-presets, .cu-range, .cu-fields { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+.cu-presets { margin-bottom: 1rem; }
+.cu-presets button { border-radius: 20rem; padding: .42rem .9rem; }
+.cu-presets [aria-pressed=true] { background: var(--teal); border-color: var(--teal); color: white; }
+.compute-history label { display: grid; gap: .26rem; color: var(--muted); font-size: .8rem; font-weight: 650; }
+.compute-history select, .compute-history input { box-sizing: border-box; border: 1px solid #b9c9c4; background: #fff; color: var(--ink); border-radius: 7px; font-size: 1rem; min-height: 2.5rem; padding: .35rem .63rem; max-width: 100%; }
+.cu-range button { min-height: 2.5rem; }
+.cu-range input[type=number] { max-width: 8rem; }
+.cu-status, .cu-help { font-size: .84rem; color: var(--muted); margin-top: .9rem; }
+.cu-status { font-variant-numeric: tabular-nums; }
+.cu-description { margin: .4rem 0 1.1rem; color: var(--ink); }
+.cu-stats { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); }
+.cu-stat { display: grid; gap: .18rem; color: var(--muted); padding: .5rem .65rem; border-left: 3px solid var(--cu-line); background: #f6f8f7; overflow-wrap: anywhere; }
+.cu-stat span { font-size: .85rem; font-weight: 650; }
+.cu-stat strong { color: var(--ink); font-size: 1.7rem; font-variant-numeric: tabular-nums; font-weight: 620; line-height: 1.25; }
+.cu-stat small { font-size: .95rem; font-weight: 500; }
+.cu-stat time { font-size: .72rem; }
+.cu-chart { margin-top: 1rem; overflow-x: auto; }
+.cu-chart svg { display: block; width: 100%; min-width: 420px; height: auto; }
+.cu-chart text { fill: #4b605c; font: 12px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.cu-grid { stroke: #dbe5e1; stroke-width: 1; }
+.cu-details { margin-top: .85rem; border-top: 1px solid var(--border); padding-top: .85rem; }
+.cu-details summary { cursor: pointer; font-weight: 620; color: var(--teal); }
+.cu-table { overflow: auto; max-height: 27rem; }
+.cu-table table { width: 100%; border-collapse: collapse; margin-top: .6rem; font-size: .83rem; font-variant-numeric: tabular-nums; }
+.cu-table caption { text-align: left; color: var(--muted); padding-bottom: .4rem; }
+.cu-table td, .cu-table th { text-align: right; white-space: nowrap; padding: .47rem .6rem; border-bottom: 1px solid var(--border); }
+.cu-table th:first-child, .cu-table td:nth-child(2), .cu-table th:nth-child(2) { text-align: left; }
+.cu-empty { padding-block: 2rem; color: var(--muted); }
+@media (max-width: 550px) {
+  .cu-chart svg { min-width: 300px; }
+  .cu-chart text { font-size: 18px; }
+  .cu-form, .cu-view { padding: .85rem; }
+  .cu-range label, .cu-fields label { max-width: 100%; }
+  .cu-range input, .cu-fields select { min-width: 0; }
+}
+.cu-coverage p { margin: .45rem 0 0; color: var(--muted); font-size: .84rem; }

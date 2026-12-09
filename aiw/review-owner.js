@@ -295,12 +295,12 @@ window.ReviewerOwner = (() => {
         const template=await response.text();
         const slug=doc.id.replace(/[^a-z0-9-]/gi,"-")+"-"+reviewId.slice(0,8);
         // A downloaded edition carries the reader and its dictionary for offline use.
-        const [reader,words]=await Promise.all(["reading-tools.js","review-spelling-en.txt"].map(async name=>{
+        const [reader,words,questions]=await Promise.all(["reading-tools.js","review-spelling-en.txt","observatory-questions.js"].map(async name=>{
           const asset=await fetch("./"+name,{cache:"no-cache"});
           if(!asset.ok)throw Error("The offline review tools are unavailable. Try preparing the copy again.");
           return asset.text();
         }));
-        const docText=offlineReviewerPage(template,reader,words,envelope);
+        const docText=offlineReviewerPage(template,reader+"\n"+questions,words,envelope);
         keyView.replaceChildren(node("p","Send the reviewer HTML file and its key separately. The reviewer opens the file in their browser, then returns an encrypted feedback file."));
         keyView.append(button("Download reviewer HTML",()=>download(slug+"-review.html",docText,"text/html")),
                        button("Download separate key",()=>download(slug+"-key.txt",shareKey+"\n","text/plain")));

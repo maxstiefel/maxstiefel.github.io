@@ -47,7 +47,7 @@ function methodsProposals(m) {
     return '<article class="methods-event"><h3>'+esc(e.product)+'</h3><p class="meta">'+esc([e.basis,e.date].filter(Boolean).join(" · "))+'</p><p>'+esc(e.detail)+'</p>'+
       (Object.keys(e.fields || {}).length ? '<dl>'+Object.entries(e.fields).map(([k,v]) => '<dt>'+esc(methodsFields[k] || k)+'</dt><dd>'+
         (e.previousFields?.[k] ? '<span class="muted">'+esc(e.previousFields[k])+' → </span>':'')+esc(v || "Unspecified")+'</dd>').join("")+'</dl>' : '')+
-      (e.deployment ? '<p><strong>'+esc(e.deployment.previousVersion)+' → '+esc(e.deployment.newVersion)+'</strong> · Verified by '+esc(e.deployment.verifiedBy)+'</p>'+provenance(e.deployment.source) : provenance(e.source))+items.map(proposalCard).join("")+
+      (e.deployment ? '<p><strong>'+esc(e.deployment.previousVersion)+' → '+esc(e.deployment.newVersion)+'</strong> · Verified by '+esc(e.deployment.verifiedBy)+'</p>' : '')+items.map(proposalCard).join("")+
       (!items.length ? '<button type="button" data-method-event="'+esc(e.id)+'">Draft wording</button>':'')+'</article>';
   };
   const pending = proposals.filter(p=>!p.event);
@@ -62,7 +62,7 @@ function methodsPage() {
   const chapter = m.chapters.find(c => c.name === methodsChapter) || m.chapters.find(c => c.name === "Heat") || m.chapters[0];
   methodsChapter=chapter.name;
   h += '<section class="panel flow methods-doc"><div class="card-top"><h2>Working edition</h2>'+pill(m.revision === m.originalRevision ? "Original wording" : "Revised working document")+'</div>'+
-    '<p class="source">'+esc(m.original)+'</p><div class="methods-actions"><button class="primary" type="button" data-method-download>Download Word document</button>'+
+    '<div class="methods-actions"><button class="primary" type="button" data-method-download>Download Word document</button>'+
     (m.previewPdf && m.previewRevision === m.revision ? '<button type="button" data-method-preview aria-expanded="false">Preview document pages</button>' : '')+
     '<button type="button" data-method-refresh>Refresh working edition</button></div>'+
     '<div data-method-pages></div>'+
@@ -102,7 +102,7 @@ function methodsEditor(m, p = {}, event = {}) {
   const isNew = !m.chapters.some(c=>c.name===name);
   const mode = p.mode || (isNew ? "chapter" : "insert");
   editor.innerHTML = '<form class="methods-form"><h3>'+ (p.id ? "Revise proposal" : "Draft methods wording") + '</h3>'+
-    (event.id ? '<p class="source">'+esc(event.product)+' · '+esc(event.source)+'</p>' : '')+
+    (event.id ? '<p class="source">'+esc(event.product)+'</p>' : '')+
     '<label>Change <select name="mode">'+[["insert","Insert after paragraph"],["replace","Replace paragraph"],["chapter","Add hazard chapter"]].map(([key,label])=>'<option value="'+key+'" '+(key===mode?'selected':'')+'>'+label+'</option>').join("")+'</select></label>'+
     '<label data-chapter-existing>Chapter <select name="chapter">'+m.chapters.filter(c=>c.blocks.some(b=>b.editable)).map(c=>'<option value="'+esc(c.name)+'" '+(c.name===name?'selected':'')+'>'+esc(c.name)+'</option>').join("")+'</select></label>'+
     '<label data-chapter-new>New chapter name <input name="newChapter" maxlength="160" value="'+esc(isNew ? name : "")+'"></label>'+

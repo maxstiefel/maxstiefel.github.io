@@ -61,8 +61,7 @@ const DecisionControls = (() => {
   function sectionContents(x) {
     if(!x)return '<p>Looking up the project’s question details…</p>';
     const rows=[['What you’re deciding',x.request],['What this unlocks',x.unlock],['If you decline or wait',x.consequence]];
-    return '<dl>'+rows.filter(([,text])=>text).map(([title,text])=>'<div><dt>'+title+'</dt><dd>'+esc(text)+'</dd></div>').join('')+'</dl>'+
-      (x.source?'<p class="meta">'+esc(x.source)+'</p>':'');
+    return '<dl>'+rows.filter(([,text])=>text).map(([title,text])=>'<div><dt>'+title+'</dt><dd>'+esc(text)+'</dd></div>').join('')+'</dl>';
   }
   async function explain(panel,q,card) {
     const run=String(Number(panel.dataset.run||0)+1);

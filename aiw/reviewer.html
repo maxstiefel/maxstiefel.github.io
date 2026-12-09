@@ -8,6 +8,14 @@
 .review-spelling[hidden],.review-spelling span:empty {display:none}
 .review-spelling button {font:inherit}
 .review-spelling .spelling-choices {display:inline-flex;flex-wrap:wrap;gap:.35rem}
+/* A 16 px editing size prevents iOS from magnifying the page when a field gains focus. */
+@media (any-pointer: coarse), (max-width: 730px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select, textarea, [contenteditable="true"], [contenteditable="plaintext-only"] {
+    font-size: max(16px, 1em) !important;
+  }
+}
+.observatory-question-dialog{width:min(640px,96vw);max-height:90vh;overflow:auto;border:1px solid #afc1b6;padding:1.3rem;border-radius:10px}.question-head,.question-prompts{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}.question-result{border-top:1px solid #c8d6d0;margin-top:.8rem}
 </style></head><body><header>AIW Observatory · Private review</header><main>
 <section id="gate"><h1>Open your review copy</h1><p>Use the separate key supplied with this document.</p>
 <label>Reviewer key<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
@@ -16,7 +24,7 @@
 <label>Your name<input id="author" type="text" maxlength="120" autocomplete="name"></label>
 <div class="tools"><label>Go to section <select id="sections"><option value="">Choose a heading</option></select></label>
 <label><input id="only" type="checkbox"> Show my suggestions only</label>
-<button class="strong" id="export" type="button">Download feedback file</button></div><p id="count" aria-live="polite"></p>
+<button id="ask-edition" hidden type="button">Ask a question</button><button class="strong" id="export" type="button">Download feedback file</button></div><p id="count" aria-live="polite"></p>
 <p class="muted">Send the downloaded .aiwreview file to the person who invited you. They decide which suggestions to incorporate.</p></section>
 <article class="paper" id="paper"></article></div></main><p id="message" role="status"></p>
 <template id="review-tools"></template>
@@ -108,6 +116,7 @@ async function unlock(){
    const saved=localStorage.getItem(draftId);
    if(saved){const previous=await openBox(secret,JSON.parse(saved),"review-draft");$("author").value=previous.author;changes=new Map(previous.items.map(i=>[i.block,i]));submissionId=previous.submissionId||submissionId;}
  }catch{storageNotice=" This browser could not restore a draft.";}
+ if(typeof ObservatoryQuestions!=="undefined"){ $("ask-edition").hidden=false;$("ask-edition").onclick=()=>ObservatoryQuestions.askDocument(review.title,review.blocks,review.kind!=="manuscript"); }
  for(const block of review.blocks)draw(block);
  $("count").textContent=changes.size+" suggestions"+storageNotice;say("");
 }

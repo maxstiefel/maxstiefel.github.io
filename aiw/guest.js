@@ -1,7 +1,12 @@
 "use strict";
 const climateGuest = new URLSearchParams(location.search).get("access")==="climatecheck";
 const sessionSlot = climateGuest ? "aiw-climate-tab" : "aiw-owner-tab";
+let practiceKey=null;
 function tabKey(value) {
+  if(climateGuest&&new URLSearchParams(location.search).get("practice")==="1"){
+    if(value!==undefined)practiceKey=value;
+    return practiceKey;
+  }
   try {
     if(value===null)sessionStorage.removeItem(sessionSlot);
     else if(value!==undefined)sessionStorage.setItem(sessionSlot,value);
@@ -50,11 +55,14 @@ function inviteExamples() {
 async function guestFeedback(doc) {
   const raw=Uint8Array.from(atob(doc.content),c=>c.charCodeAt(0));
   const blocks=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
-  const box=await crypt(secret,{reviewId:doc.reviewId,document:doc.id,title:doc.title,kind:doc.kind,revision:doc.revision,grant:doc.grant,blocks},"review-package");
-  const template=await (await fetch("./reviewer.html")).text();
-  const marker='id="review-envelope">null</script>';
-  if(!template.includes(marker))throw Error("The review form is unavailable.");
-  const url=URL.createObjectURL(new Blob([template.replace(marker,'id="review-envelope">'+JSON.stringify(box)+'</script>')],{type:"text/html"}));
+  const box=await crypt(secret,{reviewId:doc.reviewId,document:doc.id,title:doc.title,kind:doc.kind,revision:doc.revision,grant:new URLSearchParams(location.search).get('practice')==='1'?null:doc.grant,blocks},"review-package");
+  const [template,reader,words,questions]=await Promise.all(["reviewer.html","reading-tools.js","review-spelling-en.txt","observatory-questions.js"].map(async path=>{
+    const r=await fetch("./"+path,{cache:"no-cache"});
+    if(!r.ok)throw Error("The offline review tools are unavailable.");
+    return r.text();
+  }));
+  const page=offlineReviewerPage(template,reader+"\n"+questions,words,box);
+  const url=URL.createObjectURL(new Blob([page],{type:"text/html"}));
   const a=document.createElement("a");a.href=url;a.download=doc.id.replaceAll("/","-")+"-feedback.html";a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
   announce("Open the downloaded form with your ClimateCheck key, then return your encrypted feedback to Max.");
 }
@@ -63,7 +71,7 @@ function guestRoute(g,id,tab) {
   const model=rows("climatecheck").find(p=>p.id===id);
   if(g==="products")main.innerHTML=productsPage(id,tab);
   else if(g==="methods"){
-    main.innerHTML=heading("ClimateCheck","Methods document",data.methods.original)+
+    main.innerHTML=heading("ClimateCheck","Methods document","Read the current edition or open a chapter to comment.")+
       '<div id="guest-methods-preview"></div>';
     if(data.methods.previewPdf){
       const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.methods.previewPdf),c=>c.charCodeAt(0))],{type:"application/pdf"}));
@@ -100,4 +108,17 @@ function guestRoute(g,id,tab) {
   if(g==="products")wireProducts(id);
   wireModelDirectory();wireResearchViews();
   return g;
+}
+
+if(climateGuest&&new URLSearchParams(location.search).get("practice")==="1"){
+  // Keep discussion navigation inside the disposable practice session.
+  document.addEventListener("click",event=>{
+    const link=event.target.closest("a[href]");if(!link)return;
+    const url=new URL(link.href,location.href);
+    if(!url.pathname.endsWith("/academic-room.html"))return;
+    const rid=new URLSearchParams(url.hash.slice(1)).get("room");
+    if(!rid)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    location.assign("./academic-room.html?practice=1&discussion=climatecheck#room="+encodeURIComponent(rid));
+  },true);
 }

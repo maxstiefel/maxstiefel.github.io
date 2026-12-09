@@ -1,0 +1,115 @@
+"use strict";
+
+window.AIMaintenance = (() => {
+  let timer, generation = 0;
+
+  function unmount() {
+    generation++;
+    clearTimeout(timer);
+  }
+
+  function panel() {
+    return '<header class="page-head"><p class="eyebrow">Workspace</p><h1>AIW maintenance</h1>' +
+      '<p>Review the papers and models, check subscription pacing, and repair workflow problems on the laptop and Studio.</p></header>' +
+      '<section id="aiw-maintenance" class="panel"><h2>Combined progress and troubleshooting</h2>' +
+      '<button class="primary" type="button" data-run>Run Fix AIW</button> ' +
+      '<button type="button" data-refresh>Refresh status</button>' +
+      '<p role="status" aria-live="polite"></p><div data-result></div></section>';
+  }
+
+  function element(tag, text) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    return el;
+  }
+
+  function report(container, text) {
+    for (const raw of text.split(/\n+/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      const heading = /^#{1,6}\s|^\*\*[^*]+\*\*$/.test(line);
+      const row = document.createElement(heading ? "h3" : "p");
+      // Render only literal text and local project links from an automated report.
+      const clean = line.replace(/^#{1,6}\s+/, "").replace(/\*\*/g, "");
+      const links = /\[([^\]\n]{1,180})\]\((#(?:academic|climatecheck)\/[a-z0-9_-]+)\)/g;
+      let end = 0;
+      for (const match of clean.matchAll(links)) {
+        row.append(clean.slice(end, match.index));
+        const anchor = element("a", match[1]);
+        anchor.href = match[2];
+        row.append(anchor);
+        end = match.index + match[0].length;
+      }
+      row.append(clean.slice(end));
+      container.append(row);
+    }
+  }
+
+  function bind(command = window.ObservatoryOwnerCommand) {
+    unmount();
+    const token = generation;
+    const root = document.querySelector("#aiw-maintenance");
+    if (!root) return;
+    const run = root.querySelector("[data-run]"), refresh = root.querySelector("[data-refresh]");
+    const status = root.querySelector("[role=status]"), body = root.querySelector("[data-result]");
+    const current = () => token === generation && root.isConnected;
+    let busy = false, retryTicket;
+    function show(state) {
+      const running = ["running", "starting"].includes(state.status);
+      run.disabled = running;
+      status.textContent = state.status === "idle" ? "No review has run yet." : state.phase || "Starting review…";
+      const when = state.finishedAt || state.startedAt;
+      body.replaceChildren();
+      if (when) body.append(element("p", (state.finishedAt ? "Finished " : "Started ") + new Date(when).toLocaleString()));
+      if (state.checks?.length) {
+        const list = document.createElement("ul");
+        for (const check of state.checks) list.append(element("li", check.name + (check.ok ? " completed." : " needs attention.")));
+        body.append(element("h3", "Checks"), list);
+      }
+      if (state.report) report(body, state.report);
+      if (state.status === "queued" && state.retryAt) {
+        body.append(element("p", "The owner service will retry the written review after " + new Date(state.retryAt * 1000).toLocaleTimeString() + "."));
+      }
+      if (state.followUps?.length) {
+        const list = document.createElement("ul");
+        for (const row of state.followUps) list.append(element("li", row.project + " · " + row.status + " · " + row.incident));
+        body.append(element("h3", "Project follow-ups"), list);
+      }
+      for (const [name, rows] of [["Verified repairs", state.verifiedCleared], ["Open items", state.openIssues]]) {
+        if (!rows?.length) continue;
+        const list = document.createElement("ul");
+        for (const row of rows) list.append(element("li", row));
+        body.append(element("h3", name), list);
+      }
+      if ((running || state.status === "queued") && current()) timer = setTimeout(() => request(false), running ? 5000 : 60000);
+    }
+    async function request(start) {
+      if (busy || !current()) return;
+      clearTimeout(timer);
+      busy = true;
+      run.disabled = refresh.disabled = true;
+      if (start) status.textContent = "Starting review…";
+      try {
+        if (start && !retryTicket) retryTicket = crypto.randomUUID();
+        const response = await command({action: start ? "maintenance.start" : "maintenance.status",
+                                        ...(start ? {ticket: retryTicket} : {})});
+        if (!current()) return;
+        if (response.error) throw Error(response.error);
+        retryTicket = null;
+        show(response);
+      } catch (err) {
+        if (!current()) return;
+        status.textContent = err.message || "The owner service could not be reached. Refresh to check the latest run.";
+        run.disabled = false;
+      } finally {
+        busy = false;
+        if (current()) refresh.disabled = false;
+      }
+    }
+    run.onclick = () => request(true);
+    refresh.onclick = () => request(false);
+    request(false);
+  }
+
+  return {panel, bind, unmount};
+})();

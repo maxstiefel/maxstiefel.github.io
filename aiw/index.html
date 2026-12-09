@@ -25,21 +25,27 @@
     <link rel="stylesheet" href="./article-metadata.css?v=234b8f9a09" />
     <script src="./reading-tools.js?v=40bc380e3d" defer></script>
     <script src="./article-metadata.js?v=daa54716fd" defer></script>
-    <link rel="stylesheet" href="./style.css?v=ef0f585cf6" />
-    <script src="./room-transport.js?v=a9aa2b4eaa" defer></script>
+    <link rel="stylesheet" href="./style.css?v=c90630bf5c" />
+    <script src="./room-transport.js?v=c3dfb187a0" defer></script>
     <script src="./model-annotations.js?v=96c287166b" defer></script>
     <script src="./geography.js?v=9cf5de3df4" defer></script>
-    <script src="./research.js?v=d4c8700b13" defer></script>
-    <script src="./products.js?v=cd79d15cd2" defer></script>
-    <script src="./review-owner.js?v=4b7e7a81a9" defer></script>
-    <script src="./methods.js?v=cea59d01fa" defer></script>
-    <script src="./guest.js?v=60903a934e" defer></script>
-    <script src="./cv.js?v=8dffbd7a55" defer></script>
+    <script src="./research.js?v=4bcc0d4080" defer></script>
+    <script src="./products.js?v=f3c8f04585" defer></script>
+    <script src="./review-owner.js?v=88169d2d10" defer></script>
+    <script src="./methods.js?v=7fbcaf65eb" defer></script>
+    <script src="./guest.js?v=ff58266b85" defer></script>
+    <script src="./cv.js?v=8615c423f6" defer></script>
     <script src="./project-messages.js?v=36d808b809" defer></script>
     <script src="./iteration-timeline.js?v=077ea354d5" defer></script>
     <script src="./download-handoff.js?v=f8153eb355" defer></script>
-    <script src="./decision-controls.js?v=6e09b6d459" defer></script>
-    <script src="./app.js?v=caee3798df" defer></script>
+    <script src="./decision-controls.js?v=d3ffb7db18" defer></script>
+    <link rel="stylesheet" href="./compute-usage.css?v=cf05e21682">
+    <link rel="stylesheet" href="./workspace-tools.css?v=3d07217140">
+    <script src="./observatory-questions.js?v=464c7977f2" defer></script>
+    <script src="./audience-previews.js?v=1250d29125" defer></script>
+    <script src="./maintenance.js?v=5afb87b615" defer></script>
+    <script src="./compute-usage.js?v=5a984b1b3b" defer></script>
+    <script src="./app.js?v=3a8ffb332d" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -65,6 +71,8 @@
           <a data-nav="usage" href="#usage"
             ><span data-icon="usage"></span>LLM usage</a
           >
+          <a data-nav="maintenance" href="#maintenance"><span data-icon="check"></span>Fix AIW</a>
+          <a data-nav="compute" href="#compute"><span data-icon="usage"></span>Compute usage</a>
           <a data-nav="products" href="#products"><span data-icon="climatecheck"></span>Product library</a>
           <a data-nav="reviewers" href="#reviewers"><span data-icon="inbox"></span>External review</a>
           <a data-nav="methods" href="#methods"><span data-icon="academic"></span>Methods document</a>
@@ -87,6 +95,7 @@
             >Workspace <span>/</span> <strong id="crumb">Overview</strong></span
           >
           <div class="top-actions">
+            <button id="preview-views" type="button" hidden>Preview views</button><button id="ask-workspace" type="button" hidden>Ask a question</button>
             <span id="access"></span><button id="refresh" hidden>Refresh</button
             ><button id="lock" hidden>Lock</button>
           </div>

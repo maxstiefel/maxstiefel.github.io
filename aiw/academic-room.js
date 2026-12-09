@@ -15,7 +15,8 @@
   }
   let params=new URLSearchParams(location.hash.slice(1));
   const initialRoom=params.get("room");
-  if(/^[a-f0-9-]{36}$/.test(initialRoom||"")){
+  const practice=new URLSearchParams(location.search).get("practice")==="1";
+  if(!practice&&/^[a-f0-9-]{36}$/.test(initialRoom||"")){
     const record="academic-room-v1:"+initialRoom+":"+(params.get("access")==="author"?"author":"guest");
     try{
       if(params.has("key")){
@@ -554,6 +555,7 @@
       if(climate)for(const [id,el] of cells){
         if(!present.has(id)){el.wrap.remove();el.sectionLink?.remove();cells.delete(id);}
       }
+      $("ask-room").onclick=()=>ObservatoryQuestions.askDocument(v.title,v.blocks,climate,v.overview);
       build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);
       if(!climate){
         const metadata=articleMetadata(v.articleMetadata);
@@ -703,7 +705,7 @@
       parent.postMessage({type:"academic-observatory-owner"} ,location.origin,[chan.port2]);$("name").value="Max";
     }
     if(!owner){
-      if(!uuid.test(room)||!/^[A-Za-z0-9_-]{43}$/.test(params.get("key")||""))throw Error("Open the article link supplied by the author.");
+      if(!uuid.test(room)||(!practice&&!/^[A-Za-z0-9_-]{43}$/.test(params.get("key")||"")))throw Error("Open the article link supplied by the author.");
       remote=ReviewRoomTransport(params);if(author)$("name").value="Max";
     }
     if(!owner&&!author){

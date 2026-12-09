@@ -4,6 +4,9 @@ const main = $("#main");
 const titles = {
   overview: "Overview",
   cv: "Academic CV",
+  compute: "Compute usage",
+  maintenance: "Fix AIW",
+  previews: "Preview views",
   products: "Product library",
   methods: "Methods document",
   inbox: "Decision inbox",
@@ -102,8 +105,10 @@ const time = (s) =>
     : "";
 const pill = (s, c = "") =>
   '<span class="pill ' + c + '">' + esc(s) + "</span>";
-const provenance = (s) =>
-  s ? '<p class="source">Source · ' + esc(s) + "</p>" : "";
+function evidenceNotice(value) {
+  return /^(?:source|evidence file|evidence unavailable)\b/i.test(value)
+    ? "Some results are awaiting a fresh verification." : value;
+}
 const list = (items) =>
   "<ul>" +
   (items || []).map((s) => "<li>" + esc(s) + "</li>").join("") +
@@ -385,17 +390,12 @@ function paper(a,p) {
     ((a.limitations || []).length
       ? "<h4>Limits of the evidence</h4>" + list(a.limitations)
       : "") +
-    provenance(a.source) +
-    (a.abstractEvidence && a.abstractEvidence !== a.source
-      ? provenance(a.abstractEvidence)
-      : "") +
     (a.reviewDraft?.abstract
       ? "<details><summary>Author-review manuscript abstract</summary><h4>" +
         esc(a.reviewDraft.title) +
         "</h4><p>" +
         esc(a.reviewDraft.abstract) +
         "</p>" +
-        provenance(a.reviewDraft.source) +
         "</details>"
       : "") +
     "</article>"
@@ -485,7 +485,7 @@ function evidence(p, t) {
   }
   return (
     content +
-    (p.evidenceWarnings || [])
+    [...new Set((p.evidenceWarnings || []).map(evidenceNotice))]
       .map((s) => '<p class="warnings">' + esc(s) + "</p>")
       .join("")
   );
@@ -566,7 +566,6 @@ function projectView(p, tab, ref) {
     '<div class="two"><section class="panel flow"><div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">' +
     esc(p.summary) +
     "</p>" +
-    (cc ? "" : provenance(p.source)) +
     '</section><section class="panel flow"><div class="eyebrow">Direction</div><h2>Next work</h2><p class="plain">' +
     esc(p.next || "Next step pending.") +
     "</p>" +
@@ -587,7 +586,6 @@ function projectView(p, tab, ref) {
       '</div><p class="plain">' +
       esc(p.scienceReview.text) +
       "</p>" +
-      (cc ? "" : provenance(p.scienceReview.source)) +
       "</div>";
   if (p.iterationSummary && p.iterationSummary !== p.summary)
     h +=
@@ -597,7 +595,6 @@ function projectView(p, tab, ref) {
       '</div><p class="plain">' +
       esc(p.iterationSummary) +
       "</p>" +
-      (cc ? "" : provenance(p.iterationSource)) +
       "</div>";
   if (!cc && p.papers.length)
     h +=
@@ -783,6 +780,8 @@ function wireModelAnnotations(group,id,tab,ref) {
 }
 function route() {
   IterationTimeline.unmount();
+  window.ComputeUsage?.unmount?.();
+  window.AIMaintenance?.unmount?.();
   ModelAnnotations.clear();
   closeBriefPreview();
   let parts;
@@ -794,6 +793,9 @@ function route() {
   let [g, id, tab, ref] = parts;
   const nav=document.querySelector('aside nav');
   nav.hidden=!data;
+  $("#ask-workspace").hidden=!data;
+  $("#preview-views").hidden=!data||climateGuest;
+  if(!data)ObservatoryQuestions.close();
   $("#mobile-menu").hidden=!data;
   $("#lock").hidden=$("#refresh").hidden=!data;
   if(window.guestPreviewUrl){URL.revokeObjectURL(window.guestPreviewUrl);window.guestPreviewUrl=null;}
@@ -801,10 +803,10 @@ function route() {
     const brand=document.querySelector(".brand");
     if(!brand.classList.contains("climate-brand")){
       brand.classList.add("climate-brand");
-      brand.innerHTML='<img src="./climatecheck-review-logo.svg" alt="ClimateCheck" width="240" height="30"><span class="brand-sub">Observatory</span>';
+      brand.innerHTML='<span class="climate-wordmark"><img src="./climatecheck-review-logo.svg" alt="ClimateCheck" width="240" height="30"><sup>™</sup></span><span class="brand-sub">observatory</span>';
       brand.href="#climatecheck";
     }
-    nav.innerHTML='<div class="nav-title">ClimateCheck</div><a data-nav="climatecheck" href="#climatecheck">Models</a><a data-nav="products" href="#products">Product library</a><a data-nav="methods" href="#methods">Methods document</a>';
+    nav.innerHTML='<div class="nav-title">Workspace</div><a data-nav="climatecheck" href="#climatecheck">Models</a><a data-nav="products" href="#products">Product library</a><a data-nav="methods" href="#methods">Methods document</a>';
     document.querySelector(".rail-end").hidden=true;
     document.querySelector("#unlock-form p").textContent="Use the ClimateCheck access key supplied with your invitation.";
     document.querySelector(".breadcrumb").firstChild.textContent="ClimateCheck ";
@@ -823,7 +825,10 @@ function route() {
   if (!Object.hasOwn(titles, g)) g = "overview";
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
-    g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{}):lockline())
+    g === "compute" ? '<section id="compute-usage"></section>'
+    : g === "maintenance" ? AIMaintenance.panel()
+    : g === "previews" ? AudiencePreviews.panel(data)
+    : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{}):lockline())
     : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"
       ? usagePage()
       : g === "reviews"
@@ -876,6 +881,9 @@ function route() {
     inboxRows();
   }
   wireModelDirectory();
+  if(g==="compute")ComputeUsage.mount($("#compute-usage"));
+  if(g==="maintenance")AIMaintenance.bind(ObservatoryOwnerCommand);
+  if(g==="previews")AudiencePreviews.bind(data);
   if(g==="cv")wireCV();
   for(const b of main.querySelectorAll("[data-climate-invite]"))b.onclick=async()=>{
     if(!data.climateAccess)return announce("Refresh the Observatory to load its ClimateCheck invitation.");
@@ -1291,13 +1299,17 @@ window.addEventListener("hashchange", () => {
   route();
   if (!location.hash.split("/")[3]) window.scrollTo(0, 0);
 });
+$("#ask-workspace").onclick=()=>{
+  if(data)ObservatoryQuestions.askWorkspace(data,climateGuest,location.hash);
+};
+$("#preview-views").onclick=()=>{if(secret&&!climateGuest)location.hash="previews";};
 const fragment = new URLSearchParams(location.hash.slice(1));
 const startKey = fragment.get("key") || tabKey();
 if (fragment.has("key"))
   history.replaceState(
     null,
     "",
-    location.pathname + location.search + href(climateGuest?"climatecheck":"overview"),
+    location.pathname + location.search + (climateGuest && /^(?:climatecheck|methods|products)(?:\/[\w%-]+){0,3}$/.test(fragment.get("view")||"") ? "#"+fragment.get("view") : href(climateGuest?"climatecheck":"overview")),
   );
 route();
 if (startKey) {

@@ -19,8 +19,8 @@ function modelGuide(p) {
   const g = p.modelGuide;
   if (!g?.plainSummary)
     return (
-      '<p class="empty">Model documentation awaits verification against the current sources.</p>' +
-      (p.evidenceWarnings || [])
+      '<p class="empty">Model documentation is being verified.</p>' +
+      [...new Set((p.evidenceWarnings || []).map(evidenceNotice))]
         .map((s) => '<p class="warnings">' + esc(s) + "</p>")
         .join("")
     );
@@ -613,7 +613,7 @@ function weeklyMeter(w) {
         .join("") +
       "</tbody></table></div></details>";
   }
-  return html + usageBudget(w) + provenance(w.source);
+  return html + usageBudget(w);
 }
 function usagePage() {
   let html = heading(
@@ -672,6 +672,15 @@ function usagePage() {
   return html;
 }
 function reviewText(text) {
+  let hiddenLevel=0;
+  text=String(text||"").split(/\r?\n/).filter(line=>{
+    const h=line.match(/^\s*(#{1,6})\s+(.+?)\s*$/);
+    if(h){
+      if(hiddenLevel&&h[1].length<=hiddenLevel)hiddenLevel=0;
+      if(/^(?:sources?|source notes?|source files?|evidence sources?)\s*:?$/i.test(h[2]))hiddenLevel=h[1].length;
+    }
+    return !hiddenLevel&&!/^\s*(?:[-*] |#{1,6} )?(?:\*\*)?(?:sources?|source files?)\s*(?:[·:/]|\s—)\s*/i.test(line);
+  }).join("\n");
   const inline = (value) =>
     esc(value)
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
@@ -766,8 +775,7 @@ function reviewCard(r) {
     (r.text
       ? '<div class="report-prose">' +
         reviewText(r.text) +
-        "</div>" +
-        provenance(r.source)
+        "</div>"
       : '<p class="empty">Waiting for an accepted review from this AIW.</p>') +
     (r.prompt
       ? '<details class="source-box"><summary>' +
@@ -790,7 +798,7 @@ function reviewsPage() {
     '<p class="reading-note">Both AIWs review their work every other day. Open a project for its scientific direction, open questions, and next test. The daily review is shown until the first two-day response is accepted.</p>';
   if (data.combinedReviewPrompt) {
     h += '<details class="panel"><summary>Combined progress and troubleshooting prompt</summary>' +
-      '<button type="button" data-copy-combined-prompt>Copy prompt</button><div class="report-prose">' +
+      '<a class="button" href="#maintenance">Open Fix AIW</a> <button type="button" data-copy-combined-prompt>Copy prompt</button><div class="report-prose">' +
       reviewText(data.combinedReviewPrompt) + '</div></details>';
   }
   for (const g of ["climatecheck", "academic"]) {
