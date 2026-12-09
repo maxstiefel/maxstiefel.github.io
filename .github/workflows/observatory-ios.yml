@@ -15,7 +15,7 @@ jobs:
         working-directory: aiw/native-ios
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: aiw/native-ios
           persist-credentials: false
@@ -50,7 +50,7 @@ jobs:
             -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
           app="$archive/Products/Applications/AIW Observatory.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = 'org.maxstiefel.aiw.observatory'
-          xcrun lipo -verify_arch arm64 "$app/AIW Observatory"
+          xcrun lipo "$app/AIW Observatory" -verify_arch arm64
           mkdir -p "$RUNNER_TEMP/artifacts"
           ditto -c -k --keepParent "$archive" "$RUNNER_TEMP/artifacts/Observatory-unsigned-iOS.xcarchive.zip"
 
@@ -70,7 +70,7 @@ jobs:
           xcrun simctl terminate "$SIMULATOR_ID" org.maxstiefel.aiw.observatory
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/artifacts/Observatory-iOS-simulator.app.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: Observatory-iOS-builds
           path: ${{ runner.temp }}/artifacts/
