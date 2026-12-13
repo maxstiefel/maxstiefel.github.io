@@ -574,11 +574,11 @@ function projectView(p, tab, ref) {
       evidence(p, tab) +
       "</div>"
     );
-  const finding = cc ? p.scienceReview?.finding : null;
+  const finding = cc ? (p.verifiedFinding || p.scienceReview?.finding) : null;
   const progress = cc
     ? '<div class="eyebrow">Science</div><h2>Last verified model finding</h2>' +
       (finding ? '<p class="plain">' + esc(finding.text) + '</p><div class="meta">Finding dated ' +
-        esc(date(finding.date)) + ' · Reviewed ' + esc(date(finding.reviewedAt)) + '</div>'
+        esc(date(finding.date)) + (finding.acceptedAt ? ' · Assessment accepted ' + esc(time(finding.acceptedAt)) : ' · Reviewed ' + esc(date(finding.reviewedAt))) + '</div>'
         : '<p class="plain">This edition has no separately verified finding. See the scientific review and validation results for the available evidence.</p>')
     : '<div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">' + esc(p.summary) + '</p>';
   h += '<div class="two"><section class="panel flow">' + progress +

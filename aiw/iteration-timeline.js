@@ -310,7 +310,8 @@ const IterationTimeline = (() => {
       top.append(label, link);
       expanded.append(top);
       if (project.group === "climatecheck") {
-        const finding = projects.find(p => p.group === project.group && p.id === project.id)?.scienceReview?.finding;
+        const model = projects.find(p => p.group === project.group && p.id === project.id);
+        const finding = model?.verifiedFinding || model?.scienceReview?.finding;
         if (finding) {
           const stamp = dateLabel.format(new Date(finding.date+"T12:00:00Z"));
           expanded.append(node("strong", "", "Last verified model finding · "+stamp), node("p", "iteration-detail", finding.text));
