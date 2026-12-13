@@ -372,13 +372,15 @@ const IterationTimeline = (() => {
         if (!pop.contains(e.relatedTarget) && e.relatedTarget !== anchor) maybeHide();
       }
     });
-    root.addEventListener("focusin", e => {
-      if (!markers.has(e.target)) return;
-      const {dots} = markers.get(e.target);
+    function selectDot(dot) {
+      const {dots} = markers.get(dot);
       const previous = dots.find(dot => dot.tabIndex === 0);
-      if (previous) previous.tabIndex = -1;
-      e.target.tabIndex = 0;
-      showPreview(e.target);
+      if (previous && previous !== dot) previous.tabIndex = -1;
+      dot.tabIndex = 0;
+      showPreview(dot);
+    }
+    root.addEventListener("focusin", e => {
+      if (markers.has(e.target)) selectDot(e.target);
     });
     root.addEventListener("focusout", e => {
       if (e.target === anchor) hidePreview();
@@ -391,7 +393,9 @@ const IterationTimeline = (() => {
       const moves = {ArrowLeft:index-1, ArrowRight:index+1, Home:0, End:dots.length-1};
       if (Object.hasOwn(moves, e.key)) {
         e.preventDefault();
-        dots[Math.max(0, Math.min(dots.length-1, moves[e.key]))].focus();
+        const next = dots[Math.max(0, Math.min(dots.length-1, moves[e.key]))];
+        next.focus();
+        selectDot(next);
       }
     });
     document.addEventListener("pointerdown", e => {
