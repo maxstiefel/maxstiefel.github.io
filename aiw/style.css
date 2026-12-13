@@ -1804,3 +1804,19 @@ dialog .primary {
 .scope-group li:focus {outline:2px solid var(--accent,#197552);outline-offset:-2px}
 .scope-item {display:flex;align-items:baseline;flex-wrap:wrap;gap:.3rem .8rem}
 .scope-status {font-size:.76rem;font-weight:600;padding:.15rem .5rem;border-radius:.4rem;background:#edf4ef;color:#244a38}
+
+.daily-science-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  gap: 1rem 1.5rem;
+}
+.daily-science-list li {
+  border-top: 1px solid var(--line, #cddbd4);
+  padding-top: .8rem;
+  overflow-wrap: anywhere;
+}
+.daily-science-list h4 { margin: 0; font-size: 1rem; }
+.daily-science-list .report-prose p { margin: .5rem 0; }
+.daily-science-list li > a { font-size: .88rem; }

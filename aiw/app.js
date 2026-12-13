@@ -545,7 +545,7 @@ function projectView(p, tab, ref) {
   if (tab === "guide") {
     return h+guideBriefLinks(p)+modelGuide(p);
   }
-  if (tab === "review") return h + projectReviewCard(data.reviews?.[p.group]?.[p.id]);
+  if (tab === "review") return h + projectReviewCard(data.reviews?.[p.group]?.[p.id], ref);
   if (tab === "questions")
     return (
       h +

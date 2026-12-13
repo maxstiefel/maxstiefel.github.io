@@ -755,9 +755,8 @@ function reviewText(text) {
 function reviewCard(r) {
   if (!r)
     return '<p class="empty">A verified review has yet to arrive for this project.</p>';
-  const label = r.paired
-    ? "Prompt used for this review"
-    : "Prompt for the two-day review";
+  const label = r.kind === "Daily review" ? "Current daily review instructions"
+    : r.paired ? "Prompt used for this review" : "Prompt for the two-day review";
   return (
     '<article class="panel review-card"><div class="card-top">' +
     pill(r.kind || "Project review") +
@@ -788,11 +787,44 @@ function reviewCard(r) {
     "</article>"
   );
 }
-function projectReviewCard(record) {
+function projectReviewCard(record, edition) {
+  if (edition) {
+    const daily=record?.daily;
+    if (!daily || edition!==daily.date+'@'+daily.sha256) {
+      return '<p class="empty">This dated review is unavailable in the current snapshot. <a href="#reviews">Return to AIW reviews</a></p>';
+    }
+    return reviewCard(daily);
+  }
   if (!record?.daily) return reviewCard(record);
   return reviewCard(record.daily) + (record.paired
     ? '<details class="panel"><summary>Latest two-day assessment · ' + esc(date(record.date)) +
       '</summary>' + reviewCard(record) + '</details>' : '');
+}
+function dailyScienceSummary(window) {
+  let content='';
+  for (const group of ['climatecheck','academic']) {
+    const editions=window.groups[group]?.editions||{};
+    const names=new Map(rows(group).map(p=>[p.id,p.name]));
+    let items='';
+    for (const [id,digest] of Object.entries(editions)) {
+      const daily=data.reviews?.[group]?.[id]?.daily;
+      if (!daily || daily.date!==window.day || daily.sha256!==digest || !names.has(id)) {
+        items+='<li><strong>'+esc(names.get(id)||id)+'</strong><p>The accepted edition is unavailable in this snapshot.</p></li>';
+        continue;
+      }
+      const passage=daily.passage;
+      const hasPassage=passage && Number.isInteger(passage.start) && Number.isInteger(passage.end) &&
+        passage.start>=0 && passage.end>passage.start && passage.end<=daily.text.length;
+      const excerpt=hasPassage ? daily.text.slice(passage.start,passage.end) : '';
+      const link=href(group,id,'review',window.day+'@'+digest);
+      items+='<li><h4><a href="'+esc(link)+'">'+esc(names.get(id))+'</a></h4>'+
+        (excerpt?'<div class="report-prose">'+reviewText(excerpt)+'</div>':
+          '<p>The accepted report contains no scientific passage under its result or direction headings.</p>')+
+        '<a href="'+esc(link)+'" aria-label="'+esc('Read the full '+names.get(id)+' review for '+window.day)+'">Read full review</a></li>';
+    }
+    if (items) content+='<section><h3>'+esc(titles[group])+'</h3><ul class="daily-science-list">'+items+'</ul></section>';
+  }
+  return content?'<section class="daily-science"><h2>Scientific findings by project</h2>'+content+'</section>':'';
 }
 function dailyFleetCard(fleet) {
   const latest=fleet?.latest;
@@ -820,7 +852,7 @@ function dailyFleetCard(fleet) {
     fleet.backlog.length+')</summary>'+fleet.backlog.map(row=>'<h3>'+esc(row.day)+'</h3>'+progress(row)).join('')+'</details>';
   if (fleet.lastCompleted) out+='<details><summary>Read the combined report for '+esc(fleet.lastCompleted.day)+
     '</summary><div class="report-prose">'+reviewText(fleet.lastCompleted.report)+'</div></details>';
-  return out+'</article>';
+  return out+'</article>'+dailyScienceSummary(latest);
 }
 function reviewsPage() {
   let h = heading(
