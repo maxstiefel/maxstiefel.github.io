@@ -17,10 +17,10 @@ const IterationTimeline = (() => {
     controller = null;
   }
 
-  function mount(root, history) {
+  function mount(root, history, projects = []) {
     unmount();
     if (!root) return;
-    const heading = node("h2", "", "Progress this week");
+    const heading = node("h2", "", "AIW activity this week");
     heading.id = "iteration-title";
     const lead = node("div", "iteration-intro");
     lead.append(heading);
@@ -61,7 +61,7 @@ const IterationTimeline = (() => {
     pickerLabel.htmlFor = picker.id;
     pickerLabel.append(picker);
     header.append(pickerLabel);
-    const help = node("p", "iteration-help", "Dots mark iteration start times. Hover or tap for details, or select a project to read every step.");
+    const help = node("p", "iteration-help", "Each dot marks a workflow turn, including waits and maintenance. Hover or tap to read its receipt, or select a project to see its history.");
     const keyboardHelp = node("span", "iteration-visually-hidden", " Use the left and right arrow keys to move between a project's dots.");
     help.append(keyboardHelp);
     root.append(help);
@@ -260,7 +260,10 @@ const IterationTimeline = (() => {
       time.dateTime = event.at;
       if (inPreview) label.append(node("span", "", project.name));
       label.append(time);
-      if (event.status) label.append(node("span", "iteration-status", event.status.replaceAll("_", " ")));
+      if (event.status) {
+        const status = project.group === "climatecheck" && event.status === "Completed" ? "Turn filed" : event.status.replaceAll("_", " ");
+        label.append(node("span", "iteration-status", status));
+      }
       body.append(label, node("strong", "iteration-event-title", event.title));
       if (event.detail && event.detail !== event.title) body.append(node("p", "iteration-detail", event.detail));
       return body;
@@ -306,6 +309,13 @@ const IterationTimeline = (() => {
       link.href = "#" + [project.group, project.id].map(encodeURIComponent).join("/");
       top.append(label, link);
       expanded.append(top);
+      if (project.group === "climatecheck") {
+        const finding = projects.find(p => p.group === project.group && p.id === project.id)?.scienceReview?.finding;
+        if (finding) {
+          const stamp = dateLabel.format(new Date(finding.date+"T12:00:00Z"));
+          expanded.append(node("strong", "", "Last verified model finding · "+stamp), node("p", "iteration-detail", finding.text));
+        }
+      }
       if (events.length) {
         const list = node("ol", "iteration-step-list");
         list.setAttribute("aria-label", project.name + " iterations, newest first");

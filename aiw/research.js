@@ -794,6 +794,34 @@ function projectReviewCard(record) {
     ? '<details class="panel"><summary>Latest two-day assessment · ' + esc(date(record.date)) +
       '</summary>' + reviewCard(record) + '</details>' : '');
 }
+function dailyFleetCard(fleet) {
+  const latest=fleet?.latest;
+  if (!latest?.day) return '';
+  const label={collecting:'Waiting for project reports', ready:'Queued for Fix AIW', starting:'Starting Fix AIW',
+    running:'Review in progress', queued:'Waiting for included capacity', completed:'Review completed',
+    interrupted:'Retry pending', attention:'Repair follow-up pending'};
+  function progress(window) {
+    return ['academic','climatecheck'].map(group=>{
+      const values=window.groups[group], names=new Map(rows(group).map(p=>[p.id,p.name]));
+      const missing=values.missing.map(id=>names.get(id)||id).join(', ');
+      const count=values.expected===null ? 'Roster pending' : values.accepted+' of '+values.expected+' accepted';
+      return '<p><strong>'+esc(titles[group])+'</strong> · '+esc(count)+
+        (missing?' · Waiting for '+esc(missing):'')+'</p>';
+    }).join('');
+  }
+  let out='<article class="panel flow"><div class="card-top"><h2>Combined daily review</h2>'+
+    pill(label[latest.status]||'Waiting')+'</div><p class="meta">Window ending '+esc(latest.day)+
+    ' at 6 a.m. Mountain time</p>'+progress(latest);
+  if (latest.phase) out+='<p>'+esc(latest.phase)+'</p>';
+  if (latest.admission) out+='<p>'+esc(latest.admission)+'</p>';
+  if (latest.retryAt) out+='<p class="meta">Next eligibility check at '+esc(new Date(latest.retryAt).toLocaleString(undefined,
+    {timeZone:'America/Denver', hour:'numeric', minute:'2-digit', timeZoneName:'short'}))+'</p>';
+  if (fleet.backlog?.length) out+='<details><summary>Earlier windows awaiting completion ('+
+    fleet.backlog.length+')</summary>'+fleet.backlog.map(row=>'<h3>'+esc(row.day)+'</h3>'+progress(row)).join('')+'</details>';
+  if (fleet.lastCompleted) out+='<details><summary>Read the combined report for '+esc(fleet.lastCompleted.day)+
+    '</summary><div class="report-prose">'+reviewText(fleet.lastCompleted.report)+'</div></details>';
+  return out+'</article>';
+}
 function reviewsPage() {
   let h = heading(
     "Development",
@@ -803,6 +831,7 @@ function reviewsPage() {
   if (!data) return h + lockline();
   h +=
     '<p class="reading-note">The reporting day closes at 6 a.m. Mountain time. Open a project for its latest verified daily review and, when available, its two-day assessment.</p>';
+  if (data.dailyFleetReview) h += dailyFleetCard(data.dailyFleetReview);
   if (data.combinedReviewPrompt) {
     h += '<details class="panel"><summary>Combined progress and troubleshooting prompt</summary>' +
       '<a class="button" href="#maintenance">Open Fix AIW</a> <button type="button" data-copy-combined-prompt>Copy prompt</button><div class="report-prose">' +

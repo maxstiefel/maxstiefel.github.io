@@ -574,16 +574,23 @@ function projectView(p, tab, ref) {
       evidence(p, tab) +
       "</div>"
     );
-  h +=
-    '<div class="two"><section class="panel flow"><div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">' +
-    esc(p.summary) +
-    "</p>" +
+  const finding = cc ? p.scienceReview?.finding : null;
+  const progress = cc
+    ? '<div class="eyebrow">Science</div><h2>Last verified model finding</h2>' +
+      (finding ? '<p class="plain">' + esc(finding.text) + '</p><div class="meta">Finding dated ' +
+        esc(date(finding.date)) + ' · Reviewed ' + esc(date(finding.reviewedAt)) + '</div>'
+        : '<p class="plain">This edition has no separately verified finding. See the scientific review and validation results for the available evidence.</p>')
+    : '<div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">' + esc(p.summary) + '</p>';
+  h += '<div class="two"><section class="panel flow">' + progress +
     '</section><section class="panel flow"><div class="eyebrow">Direction</div><h2>Next work</h2><p class="plain">' +
     esc(p.next || "Next step pending.") +
     "</p>" +
     (cc && p.roadmapStatus && p.roadmapStatus!==p.status ? modelStageBadge(p) : (p.gate ? pill("Next gate · " + p.gate) : "")) +
     "</section></div>";
-  if (cc) h += modelScope(p);
+  if (cc) {
+    h += '<section class="panel flow"><h2>Current project task</h2><p class="plain">'+esc(p.summary)+'</p>' +
+      '<div class="meta">Task updated '+esc(date(p.updatedAt))+'</div></section>' + modelScope(p);
+  }
   if (cc && p.modelGuide?.plainSummary)
     h +=
       '<div class="guide-preview"><div><h3>About this model</h3><p>' +
@@ -602,7 +609,7 @@ function projectView(p, tab, ref) {
       "</div>";
   if (p.iterationSummary && p.iterationSummary !== p.summary)
     h +=
-      section("Latest model iteration") +
+      section("Latest development turn") +
       '<div class="panel flow"><div class="meta">' +
       esc(date(p.iterationAt)) +
       '</div><p class="plain">' +
@@ -922,7 +929,7 @@ function route() {
   if(g==="products")wireProducts(id);
   ReviewerOwner.bind({docs:data?.reviewDocuments||[],key:secret,crypt,decrypt});
   if(p && tab==="messages")ProjectMessages.bind(p);
-  if(g==="overview")IterationTimeline.mount($("#iteration-timeline"),data.iterationTimeline);
+  if(g==="overview")IterationTimeline.mount($("#iteration-timeline"),data.iterationTimeline,data.projects);
   if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
   if(g==="methods" && data)wireMethods();
   wireResearchViews();
