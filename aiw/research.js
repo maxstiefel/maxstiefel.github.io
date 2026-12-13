@@ -788,6 +788,12 @@ function reviewCard(r) {
     "</article>"
   );
 }
+function projectReviewCard(record) {
+  if (!record?.daily) return reviewCard(record);
+  return reviewCard(record.daily) + (record.paired
+    ? '<details class="panel"><summary>Latest two-day assessment · ' + esc(date(record.date)) +
+      '</summary>' + reviewCard(record) + '</details>' : '');
+}
 function reviewsPage() {
   let h = heading(
     "Development",
@@ -796,7 +802,7 @@ function reviewsPage() {
   );
   if (!data) return h + lockline();
   h +=
-    '<p class="reading-note">Both AIWs review their work every other day. Open a project for its scientific direction, open questions, and next test. The daily review is shown until the first two-day response is accepted.</p>';
+    '<p class="reading-note">The reporting day closes at 6 a.m. Mountain time. Open a project for its latest verified daily review and, when available, its two-day assessment.</p>';
   if (data.combinedReviewPrompt) {
     h += '<details class="panel"><summary>Combined progress and troubleshooting prompt</summary>' +
       '<a class="button" href="#maintenance">Open Fix AIW</a> <button type="button" data-copy-combined-prompt>Copy prompt</button><div class="report-prose">' +
@@ -808,9 +814,9 @@ function reviewsPage() {
     if (portfolio)
       h +=
         '<details class="panel"><summary>Portfolio review · ' +
-        esc(date(portfolio.date)) +
+        esc(date(portfolio.daily?.date || portfolio.date)) +
         "</summary>" +
-        reviewCard(portfolio) +
+        projectReviewCard(portfolio) +
         "</details>";
     h +=
       '<div class="review-index">' +
@@ -823,9 +829,9 @@ function reviewsPage() {
             '"><strong>' +
             esc(p.name) +
             "</strong><span>" +
-            esc(r?.kind || "Awaiting review") +
+            esc(r?.daily?.kind || r?.kind || "Awaiting review") +
             "</span><small>" +
-            esc(date(r?.date)) +
+            esc(date(r?.daily?.date || r?.date)) +
             "</small></a>"
           );
         })

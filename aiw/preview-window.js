@@ -3,17 +3,13 @@
   const frame=document.getElementById("edition"), status=document.getElementById("status");
   const fullscreen=document.getElementById("fullscreen"), close=document.getElementById("close");
   const title=document.getElementById("title");
-  const params=new URLSearchParams(location.hash.slice(1));
+  let params=new URLSearchParams(location.hash.slice(1));
   const from64=text=>Uint8Array.from(atob(text.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
   const to64=bytes=>{
     let value="";for(const n of new Uint8Array(bytes))value+=String.fromCharCode(n);
     return btoa(value).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
   };
   const launch=params.get("launch");
-  if(window.BroadcastChannel && /^[0-9a-f-]{36}$/.test(launch||"")){
-    const channel=new BroadcastChannel("observatory-preview-"+launch);
-    channel.postMessage("opened");channel.close();
-  }
   let closed=false,release;
   close.onclick=async()=>{
     if(closed)return;
@@ -38,6 +34,30 @@
     fullscreen.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{status.textContent="Use your browser’s full screen command."; }};
   }
   try{
+    if(!params.has("grant") && /^[0-9a-f-]{36}$/.test(launch||"") && window.BroadcastChannel){
+      const channel = new BroadcastChannel("observatory-preview-"+launch);
+      try {
+        const fragment = await new Promise((resolve,reject)=>{
+          const timer = setTimeout(()=>reject(Error("The owner window did not respond. Open a new preview from the Observatory.")),60000);
+          channel.onmessage = ({data})=>{
+            if(typeof data?.fragment!=="string" && typeof data?.error!=="string")return;
+            clearTimeout(timer);
+            if(data.error)reject(Error(data.error));else resolve(data.fragment);
+          };
+          channel.postMessage("ready");
+        });
+        if(closed)return;
+        params = new URLSearchParams(fragment);
+        if(params.get("launch")!==launch)throw Error("The preview request did not match this window.");
+        // Keep reload scoped to this practice window. The grant remains in the URL fragment.
+        history.replaceState(null,"",location.pathname+"#"+params);
+        channel.postMessage("opened");
+      }finally{channel.close();}
+    }else if(params.has("grant") && /^[0-9a-f-]{36}$/.test(launch||"") && window.BroadcastChannel){
+      // A previously loaded owner page may already have included the grant in its first navigation.
+      const channel = new BroadcastChannel("observatory-preview-"+launch);
+      channel.postMessage("opened");channel.close();
+    }
     const grant=JSON.parse(params.get("grant")),raw=params.get("key");
     if(!grant||!/^[A-Za-z0-9_-]{43}$/.test(raw||""))throw Error("Open a preview from the owner workspace.");
     const key=await crypto.subtle.importKey("raw",from64(raw),"AES-GCM",false,["encrypt","decrypt"]);

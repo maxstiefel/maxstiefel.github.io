@@ -545,7 +545,7 @@ function projectView(p, tab, ref) {
   if (tab === "guide") {
     return h+guideBriefLinks(p)+modelGuide(p);
   }
-  if (tab === "review") return h + reviewCard(data.reviews?.[p.group]?.[p.id]);
+  if (tab === "review") return h + projectReviewCard(data.reviews?.[p.group]?.[p.id]);
   if (tab === "questions")
     return (
       h +
@@ -1068,7 +1068,10 @@ async function decryptSnapshot(key, box) {
   }
   for (const model of snapshot.projects || []) await restore(model, "validationPdf", true);
   for (const product of snapshot.productCatalog?.products || []) {
-    for (const version of product.versions || []) await restore(version, "pdf", true);
+    for (const version of product.versions || []) {
+      await restore(version, "pdf", true);
+      await restore(version, "briefWord", true);
+    }
   }
   if(snapshot.cv)await restore(snapshot.cv,"pdf");
   if(snapshot.methods)await restore(snapshot.methods,"previewPdf");

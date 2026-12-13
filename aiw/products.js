@@ -23,7 +23,9 @@ function briefVersion(p,v) {
   const charts=(v.charts||[]).filter(c=>c.values?.length);
   return '<article class="panel flow product-version"><div class="card-top">'+pill(catalogVersionKind(v), v.kind==="development"?"plum":"")+
     '<span class="meta">'+esc(v.asOf||"")+'</span></div><h2>'+esc(v.label)+'</h2><p class="lead">'+esc(v.headline)+'</p>'+
-    (v.pdf?'<div class="brief-actions"><button type="button" class="primary" data-brief-preview>View one-page brief</button><button type="button" data-brief-pdf="'+esc(v.id)+'">Download PDF</button></div>':'')+
+    (v.pdf?'<div class="brief-actions"><button type="button" class="primary" data-brief-preview>View one-page brief</button><button type="button" data-brief-pdf="'+esc(v.id)+'">Download PDF</button>'+
+      (v.briefWord?'<button type="button" data-brief-file="docx">Download Word</button>':'')+
+      (v.briefMarkdown?'<button type="button" data-brief-file="md">Download Markdown</button>':'')+'</div>':'')+
     exhibitButtons(model)+
     '<div class="brief-sections"><section><h3>What changed</h3>'+briefText(v.whatChanged)+'</section><section><h3>How it works</h3>'+briefText(v.method)+'</section></div>'+
     '<h3>Client change notes</h3>'+briefText(v.clientImpact)+
@@ -104,6 +106,31 @@ function wireProducts(id) {
       }
     } catch {announce("The brief could not be opened. Refresh the product library and try again.");}
     finally {btn.disabled=view.disabled=false;}
+  }
+  for (const control of main.querySelectorAll('[data-brief-file]')) {
+    control.onclick=async()=>{
+      control.disabled=true;
+      try {
+        const isWord=control.dataset.briefFile==='docx';
+        const bytes=isWord
+          ? typeof version.briefWord==='function' ? await version.briefWord() : un64(version.briefWord)
+          : version.briefMarkdown;
+        if (!control.isConnected) return;
+        const type=isWord?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'text/markdown;charset=utf-8';
+        const url=URL.createObjectURL(new Blob([bytes], {type}));
+        const link=document.createElement('a');
+        link.href=url;
+        link.download=filename.replace(/\.pdf$/, '.' + control.dataset.briefFile);
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),15000);
+      } catch {
+        announce('The download could not be opened. Refresh the product library and try again.');
+      } finally {
+        control.disabled=false;
+      }
+    };
   }
   btn.onclick=()=>open(false);
   view.onclick=()=>open(true);
