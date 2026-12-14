@@ -15,10 +15,11 @@ const DownloadHandoff = (() => {
       '<div data-download-rows role="status"></div></div></details>';
   }
   const ordinary=/^(?:(?:the )?(?:download |file )?location is\s*:?\s*|(?:i )?(?:downloaded|saved) (?:it |the file )?(?:at|to|in)\s+|(?:the )?file is (?:at|in)\s+)?(["']?(?:~\/|\/Users\/|\/Volumes\/PROJECT_DATA\/|file:\/\/).+)$/i;
+  const savedHere=/^(?:(?:I )?(?:saved|downloaded) (?:it|the file) here|it['’]?s here)\s*:?\s*['"‘“]((?:~\/|\/Users\/|\/Volumes\/PROJECT_DATA\/|file:\/\/).+?)['"’”]\s*(?:[,.]?\s*(?:please )?move it(?: if you want)?)?\.?$/i;
   function locationFromReply(text) {
     const lines=text.trim().split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
     if (!lines.length) return '';
-    const values=lines.map(line=>ordinary.exec(line)?.[1]||'');
+    const values=lines.map(line=>savedHere.exec(line)?.[1]||ordinary.exec(line)?.[1]||'');
     return values.every(Boolean)?values.join('\n'):'';
   }
   function asyncSend(form,card,location) {
