@@ -95,7 +95,8 @@
         const room=event.data.room;
         if(typeof room!=="string"||(!climate&&room!==access.room)){port.close();return;}
         port.onmessage=async({data:msg})=>{
-          if(!msg?.id||!["read","change","token.request"].includes(msg.body?.op))return;
+          const pdf=climate && ["pdf.layout","pdf.download"].includes(msg.body?.op);
+          if(!msg?.id||(!pdf&&!["read","change","token.request"].includes(msg.body?.op)))return;
           try{port.postMessage({id:msg.id,data:await request({op:"room",room,body:msg.body})});}
           catch(err){port.postMessage({id:msg.id,error:err.message});}
         };

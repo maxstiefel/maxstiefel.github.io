@@ -1089,18 +1089,7 @@ function wireExhibits() {
     const model=rows('climatecheck').find(r=>r.id===el.dataset.validationFile);
     if(!model?.validationPdf)continue;
     const view=el.querySelector('[data-exhibit-view]'), download=el.querySelector('[data-exhibit-download]');
-    async function open(preview){
-      view.disabled=download.disabled=true;
-      try {
-        const bytes=typeof model.validationPdf==='function'?await model.validationPdf():un64(model.validationPdf);
-        if(!el.isConnected)return;
-        const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-        const filename=model.id+'-validation-exhibit.pdf';
-        if(preview) showBriefPreview(url,model.name,'Validation exhibit',filename,view);
-        else{const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);}
-      } catch {announce('The validation exhibit could not be opened. Refresh and try again.');}
-      finally {view.disabled=download.disabled=false;}
-    }
-    view.onclick=()=>open(true);download.onclick=()=>open(false);
+    wirePublishedPDF(view,download,{source:model.validationPdf,title:model.name,edition:'Validation exhibit',
+      filename:model.id+'-validation-exhibit.pdf'});
   }
 }

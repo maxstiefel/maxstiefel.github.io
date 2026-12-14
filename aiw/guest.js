@@ -113,7 +113,16 @@ function inviteExamples() {
 async function guestFeedback(doc) {
   const raw=Uint8Array.from(atob(doc.content),c=>c.charCodeAt(0));
   const blocks=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
-  const box=await crypt(secret,{reviewId:doc.reviewId,document:doc.id,title:doc.title,kind:doc.kind,revision:doc.revision,grant:new URLSearchParams(location.search).get('practice')==='1'?null:doc.grant,blocks},"review-package");
+  const edition={reviewId:doc.reviewId,document:doc.id,title:doc.title,kind:doc.kind,revision:doc.revision,grant:new URLSearchParams(location.search).get('practice')==='1'?null:doc.grant,blocks};
+  const methods=data.methods;
+  if(doc.id==="methods" && doc.kind==="methods" && methods?.previewPdf && methods.previewRevision===methods.revision && /^[a-f0-9]{64}$/.test(methods.revision)){
+    // Review revisions hash the ordered list of source file digests, even for a single Word file.
+    const sourceList=new TextEncoder().encode(JSON.stringify([methods.revision]));
+    const digest=await crypto.subtle.digest("SHA-256",sourceList);
+    const reviewRevision=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+    if(reviewRevision===doc.revision)edition.pdf={revision:reviewRevision,content:methods.previewPdf};
+  }
+  const box=await crypt(secret,edition,"review-package");
   const [template,reader,words,questions]=await Promise.all(["reviewer.html","reading-tools.js","review-spelling-en.txt","observatory-questions.js"].map(async path=>{
     const r=await fetch("./"+path,{cache:"no-cache"});
     if(!r.ok)throw Error("The offline review tools are unavailable.");
@@ -129,17 +138,12 @@ function guestRoute(g,id,tab) {
   const model=rows("climatecheck").find(p=>p.id===id);
   if(g==="products")main.innerHTML=productsPage(id,tab);
   else if(g==="methods"){
-    main.innerHTML=heading("ClimateCheck","Methods document","Review the shared text or view the formatted document pages.")+
-      methodsReaderCard(data.reviewDocuments?.find(d=>d.id==="methods"),false)+
-      '<div id="guest-methods-preview"></div>';
-    if(data.methods?.previewPdf){
-      const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.methods.previewPdf),c=>c.charCodeAt(0))],{type:"application/pdf"}));
-      window.guestPreviewUrl=url;
-      document.getElementById("guest-methods-preview").innerHTML='<section class="panel flow"><h2>Formatted edition</h2><a class="button" href="'+url+'" download="ClimateCheck Methods.pdf">Download PDF</a><details><summary>Preview document pages</summary><object class="guest-methods-preview" data="'+url+'" type="application/pdf" aria-label="Formatted methods document"><a href="'+url+'">View formatted PDF</a></object></details></section>';
-    }
+    main.innerHTML=heading("ClimateCheck","Methods document","Read the PDF below, or open the working document to suggest wording and comment on a passage.")+
+      methodsReaderCard(data.reviewDocuments?.find(d=>d.id==="methods"),false,data.methods);
+    mountMethodsPreview(data.methods);
     if(data.methods?.chapters?.length){
       const chapters=data.methods.chapters.map(c=>'<details class="panel"><summary>'+esc(c.name)+'</summary>'+methodsReading(c,data.methods.chapters)+'</details>').join("");
-      main.querySelector("#guest-methods-preview").insertAdjacentHTML("afterend",'<details class="panel"><summary>Read saved chapters</summary><section class="methods-reading">'+chapters+'</section></details>');
+      main.insertAdjacentHTML("beforeend",'<details class="panel"><summary>Read saved chapters</summary><section class="methods-reading">'+chapters+'</section></details>');
       for(const chapterButton of main.querySelectorAll("[data-read-chapter]")){
         chapterButton.onclick=()=>{
           const chapter=Array.from(main.querySelectorAll(".methods-reading > details"))

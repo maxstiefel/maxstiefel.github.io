@@ -1,24 +1,32 @@
 "use strict";
 let methodsChapter = "";
-let methodsPreviewUrl = "";
+let methodsPreview = null;
 function clearMethodsPreview() {
-  if (methodsPreviewUrl) URL.revokeObjectURL(methodsPreviewUrl);
-  methodsPreviewUrl = "";
+  methodsPreview?.destroy();
+  methodsPreview = null;
 }
-window.addEventListener("hashchange", clearMethodsPreview);
-window.addEventListener("pagehide", clearMethodsPreview);
+window.addEventListener("pagehide", event => { if (!event.persisted) clearMethodsPreview(); });
 const methodsFields = {
   geography: "Geography", resolution: "Resolution", scenarios: "Scenarios",
   time_coverage: "Time coverage", key_outputs: "Outputs"
 };
 
-function methodsReaderCard(doc, owner) {
+function methodsReaderCard(doc, owner, edition) {
   const name = "Open working methods document";
   let open = '<p class="empty">The live review is unavailable in this edition. You can still read the saved chapters below.</p>';
   if (owner && doc) open = '<button type="button" class="primary" data-review-document="methods">'+name+'</button>';
   else if (doc?.discussionUrl) open = '<a class="button primary" href="'+esc(doc.discussionUrl)+'">'+name+'</a>';
-  return '<section class="panel flow methods-doc"><h2>Shared document</h2><p>Click a paragraph to suggest an edit, or highlight a passage to comment in the margin. Everyone reviewing this document can see the suggestions and replies.</p><div class="methods-actions">'+open+
-    (owner && doc ? '<button type="button" data-returned-review="methods">Review changes</button>' : '')+'</div></section>';
+  const hasPdf=edition?.previewPdf && edition.previewRevision===edition.revision;
+  return '<section class="panel flow methods-doc" aria-label="Working methods document"><div class="methods-actions">'+open+
+    (owner && doc ? '<button type="button" data-returned-review="methods">Review changes</button>' : '')+'</div>'+
+    (hasPdf?'<div data-method-pages></div>':'<p class="empty">The formatted PDF for this revision is unavailable.</p>')+'</section>';
+}
+
+function mountMethodsPreview(edition) {
+  const host=main.querySelector("[data-method-pages]");
+  if(host && edition?.previewPdf && edition.previewRevision===edition.revision){
+    methodsPreview=ObservatoryPDF.mount(host,{title:"ClimateCheck global methods",filename:"ClimateCheck Methods.pdf",bytes:edition.previewPdf});
+  }
 }
 
 function methodsReading(chapter, chapters) {
@@ -66,16 +74,14 @@ function methodsProposals(m) {
 
 function methodsPage() {
   const m = data.methods;
-  let h = heading("ClimateCheck","Global methods document","Review the methods together and check the formatted edition before sharing it with clients.");
-  h += methodsReaderCard(data.reviewDocuments?.find(d=>d.id==="methods"), true);
+  let h = heading("ClimateCheck","Global methods document","Read the PDF below, or open the working document to suggest wording and comment on a passage.");
+  h += methodsReaderCard(data.reviewDocuments?.find(d=>d.id==="methods"), true, m);
   if (!m?.chapters?.length) return h+'<p class="empty">The methods document is unavailable in this snapshot.</p>';
   const chapter = m.chapters.find(c => c.name === methodsChapter) || m.chapters.find(c => c.name === "Heat") || m.chapters[0];
   methodsChapter=chapter.name;
   h += '<section class="panel flow methods-doc"><div class="card-top"><h2>Working edition</h2>'+pill(m.revision === m.originalRevision ? "Original wording" : "Revised working document")+'</div>'+
     '<div class="methods-actions"><button class="primary" type="button" data-method-download>Download Word document</button>'+
-    (m.previewPdf && m.previewRevision === m.revision ? '<button type="button" data-method-preview aria-expanded="false">Preview document pages</button>' : '')+
     '<button type="button" data-method-refresh>Refresh working edition</button></div>'+
-    '<div data-method-pages></div>'+
     (m.previewError ? '<p class="source">'+esc(m.previewError)+'</p>' : '')+
     '<details><summary>Import a revised Word document</summary><p>Choose a Word file based on this edition. Importing saves it as the working document and archives the previous revision.</p>'+
     '<label>Revised .docx <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-method-file></label>'+
@@ -168,6 +174,7 @@ async function methodsCommand(button, packet, message) {
 
 function wireMethods() {
   const m=data.methods;
+  mountMethodsPreview(m);
   if (!m?.chapters?.length) return;
   const find=(q)=>main.querySelector(q);
   function showChapter(name) {
@@ -177,19 +184,6 @@ function wireMethods() {
   }
   find("[data-method-chapter]").onchange=e=>showChapter(e.target.value);
   main.querySelectorAll("[data-read-chapter]").forEach(b=>b.onclick=()=>showChapter(b.dataset.readChapter));
-  clearMethodsPreview();
-  const previewButton=find("[data-method-preview]");
-  if (previewButton) previewButton.onclick=()=>{
-    const container=find("[data-method-pages]");
-    if(container.childElementCount){
-      container.replaceChildren();clearMethodsPreview();previewButton.setAttribute("aria-expanded","false");return;
-    }
-    methodsPreviewUrl=URL.createObjectURL(new Blob([un64(m.previewPdf)],{type:"application/pdf"}));
-    const frame=document.createElement("iframe");frame.title="Working methods document, full page layout";
-    frame.style.cssText="width:100%;height:min(80vh,920px);border:1px solid #c8d2d7";frame.src=methodsPreviewUrl;
-    const link=document.createElement("a");link.href=methodsPreviewUrl;link.download="ClimateCheck Methods.pdf";
-    link.textContent="Download these PDF pages";container.replaceChildren(link,frame);previewButton.setAttribute("aria-expanded","true");
-  };
   find("[data-method-refresh]").onclick=e=>methodsCommand(e.currentTarget,{action:"methods.state"},"Working edition refreshed.");
   find("[data-method-download]").onclick=async e=>{
     const r=await methodsCommand(e.currentTarget,{action:"methods.download"});

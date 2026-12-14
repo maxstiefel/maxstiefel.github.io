@@ -146,7 +146,8 @@ window.ReviewerOwner = (() => {
       if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=="academic-observatory-owner"||!e.ports[0])return;
       port=e.ports[0];port.onmessage=async m=>{
         const {id,body}=m.data||{};
-        if(!id||!["read","change","feedback.clear","feedback.delete","token.request"].includes(body?.op))return;
+        const methodsPdf=doc.kind==="methods" && ["pdf.layout","pdf.download"].includes(body?.op);
+        if(!id||(!methodsPdf&&!["read","change","feedback.clear","feedback.delete","token.request"].includes(body?.op)))return;
         try{
           if(body.op.startsWith("feedback.")){
             const result=await changeFeedback(doc,{action:body.op,room:body.room,serial:body.serial,comment:body.comment,block:body.block});

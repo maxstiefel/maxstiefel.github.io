@@ -92,21 +92,7 @@ function wireProducts(id) {
   const product=data.productCatalog.products.find(p=>p.id===id);
   const version=product.versions.find(v=>v.id===btn.dataset.briefPdf);
   const filename=(product.id+'-'+version.id).replace(/[^a-zA-Z0-9_-]/g,'-')+'.pdf';
-  async function open(preview) {
-    btn.disabled=view.disabled=true;
-    try {
-      const raw=typeof version.pdf==="function" ? await version.pdf() : un64(version.pdf);
-      if(!btn.isConnected)return;
-      const url=URL.createObjectURL(new Blob([raw],{type:"application/pdf"}));
-      if(preview)showBriefPreview(url,product.name,version.label,filename,view);
-      else {
-        const a=document.createElement("a");
-        a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();
-        setTimeout(()=>URL.revokeObjectURL(url),15000);
-      }
-    } catch {announce("The brief could not be opened. Refresh the product library and try again.");}
-    finally {btn.disabled=view.disabled=false;}
-  }
+  wirePublishedPDF(view,btn,{source:version.pdf,title:product.name,edition:version.label,filename});
   for (const control of main.querySelectorAll('[data-brief-file]')) {
     control.onclick=async()=>{
       control.disabled=true;
@@ -132,26 +118,66 @@ function wireProducts(id) {
       }
     };
   }
-  btn.onclick=()=>open(false);
-  view.onclick=()=>open(true);
   if(location.hash===href("products",id,version.id,"brief")){
     history.replaceState(null,"",href("products",id,version.id));
-    open(true);
+    view.click();
   }
 }
-function closeBriefPreview() {
-  document.getElementById("brief-reader")?.close();
+// Both the browser reader and the download use the exact bytes of the selected edition.
+async function publishedPDFBytes(source) {
+  const value=typeof source==="function" ? await source() : source;
+  if(typeof value==="string")return un64(value);
+  return value instanceof Uint8Array ? value : new Uint8Array(value);
 }
-function showBriefPreview(url,name,version,filename,trigger) {
+function downloadPublishedPDF(bytes,filename) {
+  const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+  const link=document.createElement("a");
+  link.href=url;link.download=filename;document.body.append(link);
+  link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+}
+function wirePublishedPDF(view,download,{source,title,edition,filename}) {
+  async function open(preview) {
+    download.disabled=view.disabled=true;
+    try {
+      const bytes=await publishedPDFBytes(source);
+      if(!view.isConnected)return;
+      if(preview)showBriefPreview(bytes,title,edition,filename,view);
+      else downloadPublishedPDF(bytes,filename);
+    } catch {announce("This PDF could not be opened. Refresh the Observatory and try again.");}
+    finally {download.disabled=view.disabled=false;}
+  }
+  view.onclick=()=>open(true);download.onclick=()=>open(false);
+}
+let dismissPublishedPDF;
+function closeBriefPreview() { dismissPublishedPDF?.(); }
+function showBriefPreview(bytes,title,edition,filename,trigger) {
   closeBriefPreview();
   const dlg=document.createElement("dialog");
   dlg.id="brief-reader";dlg.setAttribute("aria-labelledby","brief-reader-title");
-  dlg.innerHTML='<header><div><span class="eyebrow">ClimateCheck</span><h2 id="brief-reader-title">'+esc(name)+'</h2><p>'+esc(version)+'</p></div><div class="brief-actions"><a class="button" download>Download PDF</a><button type="button" autofocus>Close</button></div></header><iframe title="PDF document viewer"></iframe>';
-  const frame=dlg.querySelector("iframe"),link=dlg.querySelector("a");
-  link.href=url;link.download=filename;
-  dlg.querySelector("button").onclick=()=>dlg.close();
-  dlg.addEventListener("close",()=>{dlg.remove();URL.revokeObjectURL(url);if(trigger.isConnected)trigger.focus();},{once:true});
+  dlg.innerHTML='<header><div><h2 id="brief-reader-title">'+esc(title)+'</h2><p>'+esc(edition)+'</p></div><button type="button" autofocus>Close</button></header><div class="published-pdf"></div>';
+  const host=dlg.querySelector(".published-pdf");
+  let viewer;
+  function dispose(){
+    if(dismissPublishedPDF!==dismiss)return;
+    dismissPublishedPDF=null;viewer?.destroy();dlg.remove();
+    if(trigger.isConnected)trigger.focus();
+  }
+  function dismiss(){dlg.close();dispose();}
+  dismissPublishedPDF=dismiss;
+  dlg.querySelector("button").onclick=dismiss;
+  dlg.addEventListener("close",dispose,{once:true});
   document.body.append(dlg);dlg.showModal();
-  frame.src=url+"#view=FitH";
+  function unavailable(){
+    if(!dlg.open)return;
+    const message=document.createElement("p"),download=document.createElement("button");
+    message.textContent="The preview could not be displayed. You can open the downloaded PDF.";
+    download.type="button";download.textContent="Download PDF";
+    download.onclick=()=>downloadPublishedPDF(bytes,filename);
+    host.replaceChildren(message,download);
+  }
+  try{
+    viewer=ObservatoryPDF.mount(host,{bytes,title,filename});
+    viewer.ready.catch(unavailable);
+  }catch{unavailable();}
 }
 window.addEventListener("pagehide",closeBriefPreview);

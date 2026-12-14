@@ -1,5 +1,19 @@
 "use strict";
 let selectedCVSection = "";
+let cvViewer;
+function clearCVPreview() {
+  cvViewer?.destroy();
+  cvViewer=null;
+}
+window.addEventListener("pagehide",clearCVPreview);
+function cvEntryTitle(row) {
+  return /^https:\/\//.test(row.url||"") ? '<a rel="noopener noreferrer" target="_blank" href="'+esc(row.url)+'">'+esc(row.title)+'</a>' : esc(row.title);
+}
+function cvSectionEntries(section) {
+  return '<h3>'+esc(section.name)+'</h3><div class="flow">'+section.entries.map(row=>'<article><p><strong>'+cvEntryTitle(row)+'</strong></p>'+
+    (row.date||row.venue?'<p class="meta">'+esc([row.date,row.venue].filter(Boolean).join(' · '))+'</p>':'')+
+    (row.detail?'<p>'+esc(row.detail)+'</p>':'')+'</article>').join('')+'</div>';
+}
 function cvPage() {
   const intro = heading("Academic","Curriculum vitae","Appointments, publications, presentations, teaching, and service.");
   if (!data) return intro + lockline();
@@ -7,16 +21,15 @@ function cvPage() {
   if(!cv?.sections?.length) return intro+'<p class="empty">The academic CV is unavailable in this snapshot.</p>';
   const section=cv.sections.find(s=>s.name===selectedCVSection) || cv.sections[0];
   selectedCVSection=section.name;
-  const sourceLink=(row)=> /^https:\/\//.test(row.url||"") ? '<a rel="noopener noreferrer" target="_blank" href="'+esc(row.url)+'">'+esc(row.title)+'</a>' : esc(row.title);
   const monitor=cv.monitor||{}, entries=monitor.candidates||[];
-  let content=intro+'<section class="panel flow"><div class="card-top"><div><h2>'+esc(cv.name)+'</h2><p class="meta">Edition of '+esc(date(cv.updatedAt))+'</p></div>'+
-    '<button type="button" data-cv-pdf class="primary">Download academic CV</button></div>'+
+  let content=intro+'<section class="panel flow"><h2>'+esc(cv.name)+'</h2><p class="meta">Edition of '+esc(date(cv.updatedAt))+'</p>'+
+    (cv.pdf?'<div class="published-pdf" data-cv-preview></div><button type="button" data-cv-pdf hidden>Download academic CV</button>':'')+'</section>'+
+    '<details class="panel" data-cv-entries '+(cv.pdf?'':'open')+'><summary>Browse CV entries by section</summary>'+
     '<label>Read a section <select data-cv-section>'+cv.sections.map(s=>'<option value="'+esc(s.name)+'" '+(s===section?'selected':'')+'>'+esc(s.name)+'</option>').join("")+'</select></label>'+
-    '<h3>'+esc(section.name)+'</h3><div class="flow">'+section.entries.map(row=>'<article><p><strong>'+sourceLink(row)+'</strong></p>'+
-      (row.date||row.venue?'<p class="meta">'+esc([row.date,row.venue].filter(Boolean).join(' · '))+'</p>':'')+(row.detail?'<p>'+esc(row.detail)+'</p>':'')+'</article>').join("")+'</div></section>';
+    '<div data-cv-section-entries>'+cvSectionEntries(section)+'</div></details>';
   content+='<section class="panel flow"><div class="card-top"><h2>Activity record</h2><button type="button" data-cv-new>Record an activity</button></div>'+
     '<p>Record a completed conference visit, talk, publication, affiliation, or award. Saving it updates the editable CV and its PDF on the laptop.</p>'+
-    (entries.length?'<h3>Items to confirm</h3>'+entries.map((c,i)=>'<article><p><strong>'+sourceLink(c)+'</strong></p><p class="meta">'+esc(c.kind)+'</p>'+
+    (entries.length?'<h3>Items to confirm</h3>'+entries.map((c,i)=>'<article><p><strong>'+cvEntryTitle(c)+'</strong></p><p class="meta">'+esc(c.kind)+'</p>'+
        '<div class="methods-actions"><button type="button" data-cv-confirm="'+i+'">Review entry</button><button type="button" data-cv-dismiss="'+i+'">Dismiss</button></div></article>').join(""):'')+
     '<div data-cv-editor></div></section>';
   content+='<details class="panel"><summary>Publication monitoring</summary><p>New journal records with a matching author and institution enter the CV automatically. Other publication matches, organizer notices, and new presentation files can be reviewed here. Conferences attended without a public record can be entered above.</p>'+
@@ -28,11 +41,30 @@ function wireCV() {
   const cv=data?.cv;
   if(!cv?.sections?.length || !document.querySelector('[data-cv-section]'))return;
   const q=s=>main.querySelector(s);
-  q('[data-cv-section]').onchange=e=>{selectedCVSection=e.target.value;route();q('[data-cv-section]')?.focus();};
-  q('[data-cv-pdf]').onclick=()=>{
-    const url=URL.createObjectURL(new Blob([un64(cv.pdf)],{type:'application/pdf'}));
-    const a=document.createElement('a');a.href=url;a.download=cv.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);
+  q('[data-cv-section]').onchange=e=>{
+    const section=cv.sections.find(item=>item.name===e.target.value);
+    if(section){selectedCVSection=section.name;q('[data-cv-section-entries]').innerHTML=cvSectionEntries(section);}
   };
+  const host=q('[data-cv-preview]'),download=q('[data-cv-pdf]');
+  if(host){
+    async function mount(){
+      try{
+        const bytes=await publishedPDFBytes(cv.pdf);
+        if(!host.isConnected)return;
+        cvViewer=ObservatoryPDF.mount(host,{bytes,title:cv.name+' · Curriculum vitae',filename:cv.filename});
+        await cvViewer.ready;
+      }catch{
+        if(!host.isConnected)return;
+        host.textContent='The formatted preview is unavailable. You can download the CV or browse its sections below.';
+        download.hidden=false;
+      }
+    }
+    download.onclick=async()=>{
+      try{const bytes=await publishedPDFBytes(cv.pdf);if(download.isConnected)downloadPublishedPDF(bytes,cv.filename);}
+      catch{announce('The CV could not be downloaded. Refresh the Observatory and try again.');}
+    };
+    mount();
+  }
   async function send(button,packet,msg){
     button.disabled=true;
     try{

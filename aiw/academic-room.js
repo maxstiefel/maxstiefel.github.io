@@ -145,6 +145,10 @@
     display.replaceChildren(...parts.map(p=>p.tag?node(p.tag,p.text):document.createTextNode(p.text)));
   }
   function jump(id){
+    if(pdfMode){
+      if(pdfViewer?.goToPassage(id)){selectPdfPassage(id);return;}
+      showPdfMode(false);
+    }
     const passage=$("passage-"+id);
     if(passage){passage.focus({preventScroll:true});passage.scrollIntoView({block:"center"});}
   }
@@ -153,7 +157,7 @@
   let drawerCell, marginFrame=0;
   function positionMargin(){
     marginFrame=0;
-    if(narrow.matches||roomKind==="discussion")return;
+    if(pdfMode||narrow.matches||roomKind==="discussion")return;
     const origin=rail.getBoundingClientRect().top, positions=[];
     let end=0;
     for(const el of cells.values()){
@@ -205,7 +209,9 @@
     if(!el.thread)return;
     if(el.editor.parentNode!==el.thread)el.thread.append(el.editor);
     updateThread(el);
-    if(narrow.matches){
+    if(pdfMode && pdfPassage?.el===el){
+      if(!compose)el.thread.scrollIntoView({block:"nearest"});
+    }else if(narrow.matches){
       if(drawerCell!==el){
         returnFromDrawer();drawerCell=el;
         $("mobile-thread").append(el.thread);
@@ -401,7 +407,7 @@
     const range=selection.getRangeAt(0);
     const start=range.startContainer.nodeType===1?range.startContainer:range.startContainer.parentElement;
     const wrap=start?.closest(".passage");
-    if(!wrap||!$("paper").contains(wrap))return null;
+    if(!wrap||!($("paper").contains(wrap)||$("pdf-active-passage").contains(wrap)))return null;
     const cell=cells.get(wrap.id.slice(8));
     const region=[cell?.display,cell?.rich].find(r=>r?.contains(start));
     if(!region)return null;
@@ -451,7 +457,7 @@
     el.commentForm.hidden=mode==="edit";
     const selected=anchor||selectedPassage();
     if(roomKind!=="discussion"){
-      if(mode==="edit"&&narrow.matches){
+      if(mode==="edit"&&narrow.matches&&!pdfMode){
         if(el.editor.parentNode!==el.wrap)el.wrap.append(el.editor);
         updateThread(el);
       }else revealThread(el,true);
@@ -592,6 +598,99 @@
     }
     $("paper").hidden=false;$("controls").hidden=false;$("mode").hidden=roomKind==="discussion";scheduleMargin();
   }
+  let pdfViewer, pdfPassage, pdfMode=false, pdfVersion="", pdfRun=0, preferredPdf=true;
+  const pdfPane=$("pdf-room"), pdfReport=$("pdf-room-state"), modeBar=$("pdf-room-modes");
+  function restorePdfPassage(){
+    if(!pdfPassage)return;
+    const {el,place}=pdfPassage;
+    if(place.isConnected)place.replaceWith(el.wrap);
+    if(el.thread)rail.append(el.thread);
+    pdfPassage=null;pdfPane.classList.remove("with-passage");$("pdf-room-passage").hidden=true;
+  }
+  function showPdfMode(visible){
+    pdfMode=Boolean(visible && pdfViewer);
+    if(!pdfMode)restorePdfPassage();
+    pdfPane.hidden=!pdfMode;
+    document.querySelector(".paper-spread").hidden=pdfMode;
+    $("pdf-room-pages").setAttribute("aria-pressed",String(pdfMode));
+    $("pdf-room-text").setAttribute("aria-pressed",String(!pdfMode));
+    const help=document.querySelector("#controls .subtle");
+    help.textContent=pdfMode?"Select a passage on the PDF to review its wording and comments. Highlight a phrase to comment on that selection.":
+      "Click a paragraph to suggest wording. Highlight a phrase to comment on it, or use the margin button to discuss the passage. During testing, feedback stays in this review.";
+    if(!pdfMode)scheduleMargin();
+  }
+  function pdfQuote(el,selection){
+    const escaped=selection.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").trim().split(/\s+/).join("\\s+");
+    if(!escaped)return "";
+    const re=new RegExp(escaped,"iu");
+    const texts=[changes.get(el.block.id)?.text,el.block.text].filter(Boolean);
+    for(const text of texts){const match=text.match(re);if(match)return match[0].slice(0,300);}
+    return "";
+  }
+  function selectPdfPassage(id,selection){
+    const el=cells.get(id);if(!el)return;
+    if(pdfPassage?.el!==el){
+      restorePdfPassage();
+      const place=document.createComment("Selected PDF passage");
+      el.wrap.replaceWith(place);pdfPassage={el,place};
+      $("pdf-active-passage").append(el.wrap);$("pdf-active-thread").append(el.thread);
+    }
+    pdfPane.classList.add("with-passage");$("pdf-room-passage").hidden=false;
+    if(selection){
+      const quote=pdfQuote(el,selection);
+      openEditor(el,"comment",null,{cell:el,quote});
+      if(!quote)status("The selected PDF text differs from the editable wording. Your comment is anchored to the passage.");
+    }
+    if(matchMedia("(max-width:64rem)").matches)$("pdf-room-passage").scrollIntoView({block:"start"});
+    if(!selection)el.wrap.focus({preventScroll:true});
+  }
+  $("pdf-back").onclick=()=>{
+    const id=pdfPassage?.el.block.id;restorePdfPassage();
+    if(id)pdfViewer?.goToPassage(id);
+    $("pdf-reader-host").querySelector(".pdf-stage")?.focus();
+  };
+  function pdfFeedback(){
+    if(pdfViewer)pdfViewer.setFeedback([...changes].filter(([,c])=>c.before!==c.text||c.comments?.length).map(([id])=>id));
+  }
+  function resetPdf(){
+    ++pdfRun;pdfViewer?.destroy();pdfViewer=null;
+    restorePdfPassage();pdfVersion="";pdfMode=false;
+    pdfPane.hidden=modeBar.hidden=pdfReport.hidden=true;
+    document.querySelector(".paper-spread").hidden=false;
+  }
+  async function openPdf(edition){
+    const run=++pdfRun;
+    pdfVersion=edition.revision;modeBar.hidden=false;
+    $("pdf-room-pages").disabled=true;
+    pdfReport.textContent="Opening PDF pages…";pdfReport.hidden=false;
+    try{
+      const req=op=>command({op,revision:edition.revision});
+      const [file,coordinates]=await Promise.all([req("pdf.download"),req("pdf.layout").catch(()=>null)]);
+      if(run!==pdfRun||version!==edition.revision)return;
+      if(file?.revision!==edition.revision||!file.contentB64)throw Error("The PDF for this revision is unavailable.");
+      const bytes=Uint8Array.from(atob(file.contentB64),c=>c.charCodeAt(0));
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+      if(digest!==file.pdfSha256)throw Error("The PDF could not be verified for this revision.");
+      if(run!==pdfRun)return;
+      const mapped=coordinates?.revision===edition.revision && coordinates.pdfSha256===digest && coordinates.pages?.length;
+      pdfViewer=ObservatoryPDF.mount($("pdf-reader-host"),{title:edition.title,filename:file.filename,bytes,
+        layout:mapped?coordinates:null,onPassage:mapped?selectPdfPassage:null});
+      showPdfMode(preferredPdf);pdfFeedback();$("pdf-room-pages").disabled=false;
+      pdfReport.textContent=mapped?"":"Use Working text to review passages while page anchors are unavailable.";
+      pdfReport.hidden=Boolean(mapped);
+    }catch{
+      if(run!==pdfRun)return;
+      showPdfMode(false);$("pdf-room-pages").disabled=false;
+      pdfReport.replaceChildren(document.createTextNode("PDF pages are temporarily unavailable. You can still review the working text. "),
+        btn("Retry PDF",()=>openPdf(edition)));pdfReport.hidden=false;
+    }
+  }
+  $("pdf-room-pages").onclick=()=>{preferredPdf=true;if(pdfViewer)showPdfMode(true);else if(readerEdition)void openPdf(readerEdition);};
+  $("pdf-room-text").onclick=()=>{preferredPdf=false;showPdfMode(false);};
+  window.addEventListener("pagehide",e=>{if(!e.persisted){pdfRun++;pdfViewer?.destroy();}});
+  for(const pane of [$("pdf-active-passage"),$("pdf-active-thread")]){
+    editorVisibility.observe(pane,{subtree:true,attributes:true,attributeFilter:["hidden"]});
+  }
   $("mode").onclick=()=>{tracked=!tracked;$("mode").setAttribute("aria-pressed",String(tracked));for(const id of cells.keys())renderCell(id);};
   function apply(v){
     if(!v||typeof v.serial!=="number")return;
@@ -605,6 +704,7 @@
     }
     if(revisionChanged&&version&&!v.blocks){serial=-1;return;}
     version=v.revision;serial=v.serial;
+    if(revisionChanged && pdfVersion)resetPdf();
     if(v.blocks)changes.clear();
     for(const [id,c] of Object.entries(v.changes||{}))changes.set(id,c);
     if(v.blocks){
@@ -614,13 +714,14 @@
       }
       readerEdition=v;
       build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);
+      if(v.pdfLayout===true && v.kind!=="manuscript" && !v.articleMetadata && v.revision!==pdfVersion)void openPdf(v);
       if(roomKind==="manuscript"){
         const metadata=articleMetadata(v.articleMetadata);
         $("edition-metadata").replaceChildren(...(metadata?[metadata]:[]));
       }
     }
     else for(const id of (changed?[...cells.keys()]:Object.keys(v.changes||{})))renderCell(id);
-    if(v.blocks||v.changes)updateActivity();
+    if(v.blocks||v.changes){updateActivity();pdfFeedback();}
     $("title").textContent=v.title;document.title=v.title+(roomKind==="manuscript"?" · Academic Observatory":" · ClimateCheck Observatory");
     $("connection").textContent=v.notice||({draft:"Private working draft · only the owner has access",open:"Live shared review · changes synchronize across devices",closed:"Review closed · the author is evaluating the returned changes",released:"Review completed",draining:"The AIW is finishing its current turn before review",source_changed:"The working source changed · contact the author"}[state]||"Connected");
   }

@@ -859,6 +859,8 @@ function route() {
   window.AIMaintenance?.unmount?.();
   ModelAnnotations.clear();
   closeBriefPreview();
+  clearMethodsPreview();
+  clearCVPreview();
   let parts;
   try {
     parts = location.hash.slice(1).split("/").map(decodeURIComponent);
@@ -873,7 +875,6 @@ function route() {
   if(!data)ObservatoryQuestions.close();
   $("#mobile-menu").hidden=!data;
   $("#lock").hidden=$("#refresh").hidden=!data;
-  if(window.guestPreviewUrl){URL.revokeObjectURL(window.guestPreviewUrl);window.guestPreviewUrl=null;}
   if(climateGuest){
     const brand=document.querySelector(".brand");
     if(!brand.classList.contains("climate-brand")){
@@ -1254,7 +1255,6 @@ $("#unlock-form").onsubmit = async (e) => {
 };
 $("#lock").onclick = () => {
   tabKey(null);
-  clearMethodsPreview();
   ReviewerOwner.bind({docs:[],key:null,crypt,decrypt});
   data = null;
   secret = null;
