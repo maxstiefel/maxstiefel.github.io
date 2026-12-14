@@ -653,8 +653,10 @@ function includedBenefitsPanel(benefits) {
     if (b.resetAt) scope.push("Period ends " + time(b.resetAt) + ".");
     if (b.expiresAt && b.expiresAt !== b.resetAt) scope.push("Offer ends " + time(b.expiresAt) + ".");
     if (b.observedAt) scope.push("Checked " + time(b.observedAt) + ".");
+    const access = b.routeStatus === 'native_only' ? 'Provider app only' :
+      b.routeStatus === 'unverified' ? 'Awaiting free-only billing verification' : '';
     return '<tr><th>' + esc(b.name) + '</th><td>' + esc(balance) + '<small>' + esc(scope.join(" ")) +
-      '</small></td><td>' + esc(b.note || "") + '</td></tr>';
+      '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + '</td></tr>';
   }).join("");
   return '<section class="panel flow"><h2>Included and promotional credits</h2><div class="tablewrap"><table class="evidence-table"><thead><tr><th>Benefit</th><th>Balance</th><th>Where it can be used</th></tr></thead><tbody>' +
     body + '</tbody></table></div></section>';
