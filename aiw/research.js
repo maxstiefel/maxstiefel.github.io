@@ -498,15 +498,13 @@ function usageBudget(w) {
   const budgets = w.budgets || [];
   if (!budgets.length) return "";
   return (
-    "<details><summary>AIW scheduling budgets</summary><p>Each scheduler reserves a share of the weekly allowance for its work. Remaining budget points are its own estimate.</p>" +
-    '<div class="tablewrap"><table class="evidence-table"><thead><tr><th>Scheduler</th><th>Assigned share</th><th>Budget points left</th><th>Updated</th></tr></thead><tbody>' +
+    "<details><summary>Recorded host budget estimates</summary><p>These dated local readings estimate spending room in percentage points of the provider allowance. The Studio scheduler records the shared turn counts above.</p>" +
+    '<div class="tablewrap"><table class="evidence-table"><thead><tr><th>Scheduler</th><th>Budget points left</th><th>Updated</th></tr></thead><tbody>' +
     budgets
       .map(
         (b) =>
           "<tr><td>" +
           esc(usageHost(b.workflow)) +
-          "</td><td>" +
-          esc(usagePercent(b.sharePercent)) +
           "</td><td>" +
           esc(
             Number.isFinite(b.remainingBudgetPoints)
@@ -616,6 +614,63 @@ function weeklyMeter(w) {
   }
   return html + usageBudget(w);
 }
+function turnAllocationPanel(allocation, projects = []) {
+  let html = '<section class="panel flow"><h2>Turns by AIW</h2><p>The weekly target is 50% of turns for ClimateCheck and 50% for Academic across the subscriptions. The scheduler allows either portfolio to lead by one turn. Each portfolio divides its turns among its active projects.</p>';
+  const models = projects.filter(p => p.group === "climatecheck").length;
+  const academic = projects.filter(p => p.group === "academic");
+  if (models && academic.length) {
+    const papers = academic.reduce((count,p) => count + (p.papers?.length || 0), 0);
+    html += '<p>ClimateCheck tracks ' + models + ' models. Academic tracks ' + papers + ' papers across ' +
+      academic.length + ' projects. Research, reviews, and maintenance all draw from the portfolio’s turns.</p>';
+  }
+  if (!allocation) return html + '<p class="empty">A verified count from the Studio scheduler is unavailable for this snapshot.</p></section>';
+  const portfolios = allocation.portfolios;
+  const total = portfolios.academic.sent + portfolios.climatecheck.sent;
+  html += '<div class="tablewrap"><table class="evidence-table"><thead><tr><th>AIW</th><th>Dispatches</th><th>Share of dispatches</th><th>Reserved</th></tr></thead><tbody>';
+  for (const host of ["climatecheck","academic"]) {
+    const row = portfolios[host];
+    html += '<tr><th>' + esc(usageHost(host)) + '</th><td>' + esc(row.sent) + '</td><td>' +
+      (total ? esc(usagePercent(100*row.sent/total)) : "—") + '</td><td>' + esc(row.reserved) + '</td></tr>';
+  }
+  return html + '</tbody></table></div><p class="meta">Week of ' + esc(time(allocation.weekStart)) +
+    ' · Tracking began ' + esc(time(allocation.activeSince)) + ' · Recorded ' + esc(time(allocation.observedAt)) +
+    '</p><p>A dispatch counts when the scheduler records a provider attempt. Failed calls and attempts with an unconfirmed outcome count. Reservations are admitted work awaiting a recorded dispatch.</p></section>';
+}
+function includedBenefitsPanel(benefits) {
+  if (!benefits?.length) return '';
+  const money = n => new Intl.NumberFormat('en-US', {style:'currency',currency:'USD',maximumFractionDigits:2}).format(n);
+  const body = benefits.map(b => {
+    const expired = [b.resetAt,b.expiresAt].some(end => end && Date.parse(end) <= Date.now());
+    let balance = "Grant balance unverified";
+    if (expired) balance = "Awaiting a new balance reading";
+    else if (b.eligibility === "verified" && b.currency === "USD" && Number.isFinite(b.remaining)) {
+      balance = money(b.remaining) + " at last check";
+      if (Number.isFinite(b.amount)) balance += " of " + money(b.amount);
+    }
+    const scope = [];
+    if (!expired && b.eligibility === "verified" && Number.isFinite(b.remaining24h)) scope.push(money(b.remaining24h) + " available in the 24-hour window at last check.");
+    if (Number.isFinite(b.planMaximum)) scope.push("Plan maximum " + money(b.planMaximum) + " per billing period.");
+    if (b.resetAt) scope.push("Period ends " + time(b.resetAt) + ".");
+    if (b.expiresAt && b.expiresAt !== b.resetAt) scope.push("Offer ends " + time(b.expiresAt) + ".");
+    if (b.observedAt) scope.push("Checked " + time(b.observedAt) + ".");
+    return '<tr><th>' + esc(b.name) + '</th><td>' + esc(balance) + '<small>' + esc(scope.join(" ")) +
+      '</small></td><td>' + esc(b.note || "") + '</td></tr>';
+  }).join("");
+  return '<section class="panel flow"><h2>Included and promotional credits</h2><div class="tablewrap"><table class="evidence-table"><thead><tr><th>Benefit</th><th>Balance</th><th>Where it can be used</th></tr></thead><tbody>' +
+    body + '</tbody></table></div></section>';
+}
+function accountAuditPanel(audit) {
+  if (!audit) return "";
+  const rows = ["climatecheck","academic"].map(host => {
+    const r = audit[host];
+    return '<tr><th>' + esc(usageHost(host)) + '</th>' + [r.researchCompleted,r.researchInterrupted,r.reviews,r.maintenance]
+      .map(n => '<td>' + esc(n) + '</td>').join("") + '</tr>';
+  }).join("");
+  return '<section class="panel flow"><h2>' + esc(audit.label) + ' usage audit</h2><p class="meta">Audited ' +
+    esc(time(audit.observedAt)) + ' · Period began ' + esc(time(audit.windowStart)) + '</p><p>' + esc(audit.summary) +
+    '</p><div class="tablewrap"><table class="evidence-table"><thead><tr><th>AIW</th><th>Research completed</th><th>Research interrupted</th><th>Review turns</th><th>Maintenance turns</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div><p>' + esc(audit.limitations) + '</p></section>';
+}
 function usagePage() {
   let html = heading(
     "Resources",
@@ -625,6 +680,7 @@ function usagePage() {
   if (!data) return html + lockline();
   const u = data.usage || {},
     accounts = u.accounts || [];
+  html += turnAllocationPanel(u.turnAllocation, data.projects) + accountAuditPanel(u.latestAudit) + includedBenefitsPanel(u.includedBenefits);
   if (!accounts.length)
     return html + '<p class="empty">No provider meter has been verified.</p>';
   html +=
@@ -634,7 +690,7 @@ function usagePage() {
         "Subscriptions are shared across the AIWs and interactive sessions.",
     ) +
     "</p>";
-  html+='<section class="panel flow"><h2>Weekly AIW reserve</h2><p>Personal accounts start with a 75% usage ceiling. It rises to 90% as the final six hours approach. During those six hours, the weekly ceiling is 100%. Academic OpenAI has no personal reserve and is the first choice for article work. Short-window limits still apply.</p><p>Each workflow reserves its estimated call cost before starting. Interactive use and unmetered calls in progress can change the balance before the provider reports it.</p></section>';
+  html+='<section class="panel flow"><h2>Weekly AIW reserve</h2><p>Personal accounts start with a 75% usage ceiling. It rises to 90% as the final six hours approach. During those six hours, the weekly ceiling is 100%. Both AIWs check academic OpenAI first for new work. Its weekly allowance is available in full, subject to pacing and provider limits.</p><p>Each workflow reserves its estimated call cost before starting. Interactive use and calls in progress can change the balance before the provider reports it.</p></section>';
   for (const a of accounts) {
     const windows = a.windows || [];
     html +=
