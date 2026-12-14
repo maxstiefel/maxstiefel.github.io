@@ -165,9 +165,9 @@ const ObservatoryQuestions = (() => {
     if(!guest)for(const [route,label] of [["#usage","LLM usage"],["#cv","Academic CV"],["#compute","Compute usage"]])add(label,{route});
     return options;
   }
-  function documentScopes(title,blocks,climate,overview){
+  function documentScopes(title,blocks,climate,overview,kind){
     const rows=articleRows(title,blocks,climate,overview);
-    const options=[{label:climate?"Entire discussion":"Entire paper",context:{}}];
+    const options=[{label:kind==="methods"?"Entire methods document":climate?"Entire discussion":"Entire paper",context:{}}];
     const sections=new Set(rows.map(r=>r.sectionRoute));
     for(const b of blocks){
       const route="#passage-"+b.id;
@@ -336,13 +336,13 @@ const ObservatoryQuestions = (() => {
     };
     open(catalog(snapshot,guest),options,initial,examples,null,access,draft);
   }
-  function askDocument(title,blocks,climate=false,overview=null,access=null,sectionBlockId=null){
+  function askDocument(title,blocks,climate=false,overview=null,access=null,sectionBlockId=null,kind=null){
     const rows=articleRows(title,blocks,climate,overview);
-    const options=documentScopes(title,blocks,climate,overview);
+    const options=documentScopes(title,blocks,climate,overview,kind);
     const anchor=sectionBlockId && "#passage-"+sectionBlockId;
     const section=anchor && rows.find(r=>r.to===anchor)?.sectionRoute;
     const initial=anchor?{route:section||anchor}:{};
-    open(rows,options,initial,()=>climate?["What validation was performed?","How do I comment?"]:["What are the main findings?","What are the limitations?"],to=>{
+    open(rows,options,initial,()=>kind==="methods"?["Which inputs does this method use?","How was the model validated?"]:climate?["What validation was performed?","How do I comment?"]:["What are the main findings?","What are the limitations?"],to=>{
       const el=document.getElementById(to.slice(1));if(el){el.scrollIntoView({block:"center"});el.focus({preventScroll:true});}
     },access);
   }

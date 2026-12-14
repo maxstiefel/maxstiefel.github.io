@@ -129,16 +129,24 @@ function guestRoute(g,id,tab) {
   const model=rows("climatecheck").find(p=>p.id===id);
   if(g==="products")main.innerHTML=productsPage(id,tab);
   else if(g==="methods"){
-    main.innerHTML=heading("ClimateCheck","Methods document","Read the current edition or open a chapter to comment.")+
+    main.innerHTML=heading("ClimateCheck","Methods document","Review the shared text or view the formatted document pages.")+
+      methodsReaderCard(data.reviewDocuments?.find(d=>d.id==="methods"),false)+
       '<div id="guest-methods-preview"></div>';
-    if(data.methods.previewPdf){
+    if(data.methods?.previewPdf){
       const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.methods.previewPdf),c=>c.charCodeAt(0))],{type:"application/pdf"}));
       window.guestPreviewUrl=url;
-      document.getElementById("guest-methods-preview").innerHTML='<a class="button" href="'+url+'" download="ClimateCheck Methods.pdf">Download this edition</a><object class="guest-methods-preview" data="'+url+'" type="application/pdf"><a href="'+url+'">View formatted PDF</a></object>';
+      document.getElementById("guest-methods-preview").innerHTML='<section class="panel flow"><h2>Formatted edition</h2><a class="button" href="'+url+'" download="ClimateCheck Methods.pdf">Download PDF</a><details><summary>Preview document pages</summary><object class="guest-methods-preview" data="'+url+'" type="application/pdf" aria-label="Formatted methods document"><a href="'+url+'">View formatted PDF</a></object></details></section>';
     }
-    if(data.methods.chapters?.length){
+    if(data.methods?.chapters?.length){
       const chapters=data.methods.chapters.map(c=>'<details class="panel"><summary>'+esc(c.name)+'</summary>'+methodsReading(c,data.methods.chapters)+'</details>').join("");
-      main.querySelector("#guest-methods-preview").insertAdjacentHTML("beforebegin",'<section class="methods-reading"><h2>Read and comment by chapter</h2>'+chapters+'</section>');
+      main.querySelector("#guest-methods-preview").insertAdjacentHTML("afterend",'<details class="panel"><summary>Read saved chapters</summary><section class="methods-reading">'+chapters+'</section></details>');
+      for(const chapterButton of main.querySelectorAll("[data-read-chapter]")){
+        chapterButton.onclick=()=>{
+          const chapter=Array.from(main.querySelectorAll(".methods-reading > details"))
+            .find(el=>el.firstElementChild.textContent===chapterButton.dataset.readChapter);
+          if(chapter){chapter.open=true;chapter.firstElementChild.focus();chapter.scrollIntoView({block:"start"});}
+        };
+      }
     }
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
@@ -161,8 +169,12 @@ function guestRoute(g,id,tab) {
       try{await navigator.clipboard.writeText(value);announce("Feedback key copied.");}
       catch{window.prompt("Copy your ClimateCheck feedback key",value);}
     };
-    if(g==="methods")actions.innerHTML=discussionLink(doc);
-    actions.append(form,copy);main.append(actions);
+    actions.append(form,copy);
+    if(g==="methods"){
+      const offline=document.createElement("details"),title=document.createElement("summary");
+      offline.className="panel";title.textContent="Offline feedback form";
+      offline.append(title,actions);main.append(offline);
+    } else main.append(actions);
   }
   if(g==="products")wireProducts(id);
   wireModelDirectory();wireResearchViews();
@@ -178,6 +190,7 @@ if(climateGuest&&new URLSearchParams(location.search).get("practice")==="1"){
     const rid=new URLSearchParams(url.hash.slice(1)).get("room");
     if(!rid)return;
     event.preventDefault();event.stopImmediatePropagation();
-    location.assign("./academic-room.html?practice=1&discussion=climatecheck#room="+encodeURIComponent(rid));
+    const methods=url.searchParams.get("document")==="methods";
+    location.assign("./academic-room.html?practice=1&discussion=climatecheck"+(methods?"&document=methods":"")+"#room="+encodeURIComponent(rid));
   },true);
 }

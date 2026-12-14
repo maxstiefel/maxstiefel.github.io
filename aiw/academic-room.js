@@ -1,18 +1,34 @@
 "use strict";
 (() => {
   const $=id=>document.getElementById(id);
-  const climate=new URLSearchParams(location.search).get("discussion")==="climatecheck";
-  if(climate){
-    const header=document.querySelector("body>header"),logo=document.createElement("img");
-    logo.src="./climatecheck-review-logo.svg";logo.alt="ClimateCheck";
-    const icon=document.createElement("link");icon.rel="icon";icon.href="./climatecheck-192.png";document.head.append(icon);
-    header.replaceChildren(logo,document.createTextNode("Observatory"));
-    document.querySelector("main").classList.add("discussion");
-    document.querySelector("aside h2").textContent="Discussion topics";
-    $("title").textContent="Reviewer discussion";
-    $("connection").textContent="Connecting to the discussion…";
-    document.querySelector("#controls .subtle").textContent="Choose a topic to comment or reply. Include the model version or validation result you are discussing. During testing, feedback stays in this discussion.";
+  const query=new URLSearchParams(location.search);
+  let roomKind;
+  function configureReader(kind){
+    if(kind===roomKind)return;
+    roomKind=kind;
+    const methods=kind==="methods", discussion=kind==="discussion";
+    const main=document.querySelector("main"),header=document.querySelector("body>header");
+    main.classList.toggle("discussion",discussion);
+    main.classList.toggle("methods-document",methods);
+    if(methods||discussion){
+      if(!header.querySelector("img")){
+        const logo=document.createElement("img");logo.src="./climatecheck-review-logo.svg";logo.alt="ClimateCheck";
+        const icon=document.createElement("link");icon.rel="icon";icon.href="./climatecheck-192.png";document.head.append(icon);
+        header.replaceChildren(logo,document.createTextNode("Observatory"));
+      }
+    }else header.textContent="Academic Observatory";
+    document.querySelector("aside h2").textContent=methods?"Document contents":discussion?"Discussion topics":"Article contents";
+    $("sections").setAttribute("aria-label",methods?"Methods document sections":discussion?"Discussion topics":"Manuscript sections");
+    $("paper").setAttribute("aria-label",methods?"Shared methods document":discussion?"Reviewer discussion":"Shared manuscript");
+    $("title").textContent=methods?"ClimateCheck methods":discussion?"Reviewer discussion":"Working manuscript";
+    document.title=$("title").textContent+" · "+(methods||discussion?"ClimateCheck":"Academic")+" Observatory";
+    $("connection").textContent=methods?"Connecting to the methods document…":discussion?"Connecting to the discussion…":"Connecting to the manuscript…";
+    $("ask-room").textContent=methods?"Ask about this document":discussion?"Ask about this discussion":"Ask about this paper";
+    document.querySelector("#controls .subtle").textContent=discussion
+      ?"Choose a topic to comment or reply. Include the model version or validation result you are discussing. During testing, feedback stays in this discussion."
+      :"Click a paragraph to suggest wording. Highlight a phrase to comment on it, or use the margin button to discuss the passage. During testing, feedback stays in this review.";
   }
+  configureReader(query.get("document")==="methods"?"methods":query.get("discussion")==="climatecheck"?"discussion":"manuscript");
   let params=new URLSearchParams(location.hash.slice(1));
   const initialRoom=params.get("room");
   const practice=new URLSearchParams(location.search).get("practice")==="1";
@@ -42,7 +58,7 @@
   }
   function command(body){
     if(!owner&&!body.op.startsWith("feedback."))return remote(body);
-    if(!port)return Promise.reject(Error("Open the manuscript from the owner’s dashboard."));
+    if(!port)return Promise.reject(Error("Open the document from the owner’s dashboard."));
     const id=crypto.randomUUID();
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{queue.delete(id);reject(Error("The owner connection timed out."));},65000);
@@ -54,12 +70,11 @@
   function askEdition(sectionId){
     if(!readerEdition)return;
     const {title,blocks,overview,revision}=readerEdition;
-    ObservatoryQuestions.askDocument(title,blocks,climate,overview,{
+    ObservatoryQuestions.askDocument(title,blocks,roomKind==="discussion",overview,{
       revision:()=>revision,
       send:packet=>command({op:"token.request",...packet}),
-    },sectionId);
+    },sectionId,roomKind);
   }
-  $("ask-room").textContent=climate?"Ask about this discussion":"Ask about this paper";
   $("ask-room").onclick=()=>askEdition();
   async function moderate(op,extra={}){
     try{
@@ -138,7 +153,7 @@
   let drawerCell, marginFrame=0;
   function positionMargin(){
     marginFrame=0;
-    if(narrow.matches||climate)return;
+    if(narrow.matches||roomKind==="discussion")return;
     const origin=rail.getBoundingClientRect().top, positions=[];
     let end=0;
     for(const el of cells.values()){
@@ -150,10 +165,10 @@
     rail.style.height=end+"px";
   }
   function scheduleMargin(){
-    if(!climate&&!narrow.matches&&!marginFrame)marginFrame=requestAnimationFrame(positionMargin);
+    if(roomKind!=="discussion"&&!narrow.matches&&!marginFrame)marginFrame=requestAnimationFrame(positionMargin);
   }
   const sizes=new ResizeObserver(scheduleMargin);
-  if(!climate)sizes.observe($("paper"));
+  sizes.observe($("paper"));
   function updateThread(el){
     if(!el?.thread)return;
     const hidden=!el.notes.childElementCount&&(el.editor.hidden||!el.thread.contains(el.editor));
@@ -183,7 +198,7 @@
       if(record.target.classList.contains("editor"))updateThread(cells.get(record.target.dataset.block));
     }
   });
-  if(!climate)for(const root of [rail,drawer,$("paper")]){
+  for(const root of [rail,drawer,$("paper")]){
     editorVisibility.observe(root,{subtree:true,attributes:true,attributeFilter:["hidden"]});
   }
   function revealThread(el,compose=false){
@@ -225,12 +240,12 @@
       if(c.text!==c.before)summary.push("suggested wording");
       if(c.comments?.length)summary.push(c.comments.length+" comment"+(c.comments.length===1?"":"s"));
       list.append(btn(text.slice(0,80)+(text.length>80?"…":"")+" · "+summary.join(", "),()=>{
-        jump(id);if(!climate)revealThread(cells.get(id));
+        jump(id);if(roomKind!=="discussion")revealThread(cells.get(id));
       }));
     }
   }
   function showOverview(overview){
-    const box=$("overview");box.replaceChildren();box.hidden=climate||!overview;
+    const box=$("overview");box.replaceChildren();box.hidden=roomKind!=="manuscript"||!overview;
     if(box.hidden)return;
     box.append(node("summary","Reviewer overview"));box.open=true;
     for(const [key,title] of [["findings","Main findings"],["limitations","Caveats and limits"],["remaining","Remaining work"]]){
@@ -251,15 +266,31 @@
   }
   function citationsOnly(b,text,refLinks) {
     const output=document.createDocumentFragment(), citations=(b.citations||[]).filter(c=>c.raw&&c.label);
+    const labels=new Map();
+    if(refLinks)for(const link of b.links||[]){
+      if(typeof link.text!=="string"||!link.text||typeof link.url!=="string")continue;
+      let url;
+      try{url=new URL(link.url);}catch{continue;}
+      if(!["https:","http:"].includes(url.protocol)||url.username||url.password)continue;
+      if(labels.has(link.text)&&labels.get(link.text)!==url.href)labels.set(link.text,null);
+      else labels.set(link.text,url.href);
+    }
+    const external=[...labels].filter(([,href])=>href).map(([raw,href])=>({raw,href}));
+    const annotations=[...citations,...external];
     let pos=0;
     while(pos<text.length){
       let first=-1,hit;
-      for(const citation of citations){
+      for(const citation of annotations){
         const at=text.indexOf(citation.raw,pos);
         if(at!==-1&&(first===-1||at<first||(at===first&&citation.raw.length>hit.raw.length))){first=at;hit=citation;}
       }
       if(first===-1){output.append(text.slice(pos));break;}
       output.append(text.slice(pos,first));
+      pos=first+hit.raw.length;
+      if(external.includes(hit)){
+        const link=node("a",hit.raw);link.href=hit.href;link.target="_blank";link.rel="noopener noreferrer";
+        output.append(link);continue;
+      }
       const ref=hit.keys?.find(k=>document.getElementById("reference-"+k));
       const cite=node(refLinks?"a":"span",hit.label,"citation-link");
       cite.dataset.source=hit.raw;
@@ -273,13 +304,13 @@
           else status("This edition does not include a bibliography entry for this citation.");
         };}
       }
-      output.append(cite);pos=first+hit.raw.length;
+      output.append(cite);
     }
     return output;
   }
   function citedText(b,text,refLinks=true) {
     const output=document.createDocumentFragment();
-    if(climate)return citationsOnly(b,text,refLinks);
+    if(roomKind==="discussion")return citationsOnly(b,text,refLinks);
     let pos=0;
     for(const formula of ReviewMath.formulas(text)){
       output.append(citationsOnly(b,text.slice(pos,formula.start),refLinks));
@@ -292,7 +323,7 @@
   }
   function showText(el,current){
     const b=el.block, edited=b.text!==current;
-    if(edited&&tracked&&!climate){
+    if(edited&&tracked&&roomKind!=="discussion"){
       redline(el.display,b.text,current,b.citations);
       for(const part of [...el.display.childNodes]){
         if(part.nodeType===Node.TEXT_NODE)part.replaceWith(citedText(b,part.textContent));
@@ -318,7 +349,7 @@
     for(const item of b.media||[]){
       if(!/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(item.dataUrl||""))continue;
       const fig=node("figure",undefined,"figure"),image=node("img");
-      image.alt=item.caption||"Manuscript figure";image.loading="lazy";image.decoding="async";image.src=item.dataUrl;
+      image.alt=item.caption||"Document figure";image.loading="lazy";image.decoding="async";image.src=item.dataUrl;
       const open=btn("",()=>enlargeFigure(image,open));open.className="figure-open";open.setAttribute("aria-label","Enlarge "+image.alt);open.append(image);
       fig.append(open);if(item.caption){const caption=node("figcaption");caption.append(citedText(b,item.caption));fig.append(caption);}out.append(fig);
     }
@@ -385,13 +416,16 @@
     if(last)cut.setEndAfter(last);
     const fragment=cut.cloneContents();
     fragment.querySelectorAll(".review-math").forEach(n=>n.replaceWith(n.dataset.source));
-    const full=fragment.textContent.trim(),quote=full.slice(0,300);
+    fragment.querySelectorAll("th,td").forEach(n=>n.append(" "));
+    const displayedText=fragment.textContent.trim();
+    fragment.querySelectorAll("del").forEach(n=>n.remove());
+    const full=fragment.textContent.trim()||displayedText,quote=full.slice(0,300);
     return quote?{cell,quote,range:cut,truncated:crossesPassage||quote.length<full.length}:null;
   }
   let selectionAnchor;
   const bubble=$("selection-action");
   function selectionAction(){
-    selectionAnchor=active()&&!climate?selectedPassage():null;
+    selectionAnchor=active()&&roomKind!=="discussion"?selectedPassage():null;
     bubble.hidden=!selectionAnchor;
     if(!selectionAnchor)return;
     const rect=selectionAnchor.range.getBoundingClientRect();
@@ -416,7 +450,7 @@
     if(el.wording)el.wording.hidden=mode!=="edit"&&!el.dirty&&!el.conflict;
     el.commentForm.hidden=mode==="edit";
     const selected=anchor||selectedPassage();
-    if(!climate){
+    if(roomKind!=="discussion"){
       if(mode==="edit"&&narrow.matches){
         if(el.editor.parentNode!==el.wrap)el.wrap.append(el.editor);
         updateThread(el);
@@ -486,14 +520,14 @@
     for(const c of comments)if(c.replyTo){if(!replies.has(c.replyTo))replies.set(c.replyTo,[]);replies.get(c.replyTo).push(c);}
     for(const root of comments.filter(c=>!c.replyTo)){showComment(root);for(const reply of replies.get(root.id)||[])showComment(reply,root);}
     highlightQuotes(el,comments);
-    if(!climate){
+    if(roomKind!=="discussion"){
       el.comment.textContent=comments.length?String(comments.length):"+";
       el.comment.title=comments.length?"Open "+comments.length+" comment"+(comments.length===1?"":"s")+" on this passage":"Comment on this passage";
       el.comment.setAttribute("aria-label",el.comment.title);
       updateThread(el);
     }
     el.wrap.classList.toggle("has-feedback",edited||comments.length>0);
-    el.comment.disabled=!active()&&(climate||(!edited&&!comments.length));if(el.block.editable)el.display.setAttribute("aria-readonly",String(!active()));
+    el.comment.disabled=!active()&&(roomKind==="discussion"||(!edited&&!comments.length));if(el.block.editable)el.display.setAttribute("aria-readonly",String(!active()));
     if(el.editing&&!active())el.display.contentEditable="false";
   }
   function build(blocks,append=false){
@@ -502,19 +536,20 @@
       for(const el of cells.values())if(el.thread)sizes.unobserve(el.thread);
       highlights?.clear();rail.replaceChildren();$("paper").replaceChildren();$("sections").replaceChildren();cells.clear();
     }
-    $("paper").classList.toggle("topics",climate);
+    $("paper").classList.toggle("topics",roomKind==="discussion");
     for(const b of blocks){
       if(append&&cells.has(b.id)){renderCell(b.id);continue;}
-      const wrap=node("section",undefined,"passage"),display=node(b.kind==="heading"?"h2":"p",undefined,b.kind==="heading"?"":"bodytext"),rich=node("div"),notes=node("div"),editor=node("div",undefined,"editor"),tools=node("div",undefined,"tools");
+      const headingLevel=roomKind==="methods" && Number.isInteger(b.level)?Math.max(2,Math.min(6,b.level+1)):2;
+      const wrap=node("section",undefined,"passage"),display=node(b.kind==="heading"?"h"+headingLevel:"p",undefined,b.kind==="heading"?"":"bodytext"),rich=node("div"),notes=node("div"),editor=node("div",undefined,"editor"),tools=node("div",undefined,"tools");
       wrap.id="passage-"+b.id;wrap.tabIndex=-1;editor.hidden=true;
       const el={block:b,wrap,display,rich,notes,editor};
-      el.comment=btn(climate?"Comment":"+",()=>{
-        if(!climate&&el.notes.childElementCount)revealThread(el);
+      el.comment=btn(roomKind==="discussion"?"Comment":"+",()=>{
+        if(roomKind!=="discussion"&&el.notes.childElementCount)revealThread(el);
         else openEditor(el,"comment");
       });
       el.comment.setAttribute("aria-label","Comment on this passage");el.comment.title="Comment on this passage";
       el.comment.onmousedown=e=>e.preventDefault();
-      if(b.editable&&!climate){
+      if(b.editable&&roomKind!=="discussion"){
         display.tabIndex=0;display.setAttribute("role","textbox");display.setAttribute("aria-label","Suggest wording in this passage");display.setAttribute("aria-multiline","true");
         display.addEventListener("click",e=>{
           if(!e.target.closest("a")&&!el.editing&&(!window.getSelection()||window.getSelection().isCollapsed))openEditor(el,"edit");
@@ -525,15 +560,15 @@
       }
       tools.append(el.comment);wrap.append(display,rich,tools);
       if(b.kind==="heading"){
-        const ask=btn(climate?"Ask about this topic":"Ask about this section",()=>askEdition(b.id));
+        const ask=btn(roomKind==="discussion"?"Ask about this topic":"Ask about this section",()=>askEdition(b.id));
         ask.setAttribute("aria-label",ask.textContent+" — "+b.text);
-        if(climate)tools.append(ask);
+        if(roomKind==="discussion")tools.append(ask);
         else{
           ask.className="ask-section";
           display.after(ask);
         }
       }
-      if(climate)wrap.append(editor,notes);
+      if(roomKind==="discussion")wrap.append(editor,notes);
       else{
         editor.dataset.block=b.id;
         const number=cells.size+1,thread=node("section",undefined,"margin-thread");
@@ -549,21 +584,24 @@
       }
       $("paper").append(wrap);cells.set(b.id,el);
       if(b.kind==="heading"||b.references?.length){
-        const a=btn(b.references?.length?"References":b.text,()=>jump(b.id));el.sectionLink=a;$("sections").append(a);
+        const a=btn(b.references?.length?"References":b.text,()=>jump(b.id));el.sectionLink=a;
+        if(roomKind==="methods")a.style.setProperty("--outline-depth",String(headingLevel-2));
+        $("sections").append(a);
       }
       richContent(el);renderCell(b.id);
     }
-    $("paper").hidden=false;$("controls").hidden=false;$("mode").hidden=climate;scheduleMargin();
+    $("paper").hidden=false;$("controls").hidden=false;$("mode").hidden=roomKind==="discussion";scheduleMargin();
   }
   $("mode").onclick=()=>{tracked=!tracked;$("mode").setAttribute("aria-pressed",String(tracked));for(const id of cells.keys())renderCell(id);};
   function apply(v){
     if(!v||typeof v.serial!=="number")return;
+    if(v.kind==="methods")configureReader("methods");
     if(v.serial<serial && !(v.blocks&&version!==v.revision))return;
     displayedRoom=v.id;
     const changed=state!==v.state;state=v.state;
     const revisionChanged=version!==v.revision;
     if(revisionChanged&&version&&[...cells.values()].some(el=>el.dirty||el.note?.value)){
-      $("connection").textContent="The underlying manuscript changed. Copy any unsaved wording or comments, then reload the reader before making changes.";return;
+      $("connection").textContent="The underlying document changed. Copy any unsaved wording or comments, then reload the reader before making changes.";return;
     }
     if(revisionChanged&&version&&!v.blocks){serial=-1;return;}
     version=v.revision;serial=v.serial;
@@ -571,19 +609,19 @@
     for(const [id,c] of Object.entries(v.changes||{}))changes.set(id,c);
     if(v.blocks){
       const present=new Set(v.blocks.map(b=>b.id));
-      if(climate)for(const [id,el] of cells){
+      if(roomKind==="discussion")for(const [id,el] of cells){
         if(!present.has(id)){el.wrap.remove();el.sectionLink?.remove();cells.delete(id);}
       }
       readerEdition=v;
       build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);
-      if(!climate){
+      if(roomKind==="manuscript"){
         const metadata=articleMetadata(v.articleMetadata);
         $("edition-metadata").replaceChildren(...(metadata?[metadata]:[]));
       }
     }
     else for(const id of (changed?[...cells.keys()]:Object.keys(v.changes||{})))renderCell(id);
     if(v.blocks||v.changes)updateActivity();
-    $("title").textContent=v.title;document.title=v.title+(climate?" · ClimateCheck Observatory":" · Academic Observatory");
+    $("title").textContent=v.title;document.title=v.title+(roomKind==="manuscript"?" · Academic Observatory":" · ClimateCheck Observatory");
     $("connection").textContent=v.notice||({draft:"Private working draft · only the owner has access",open:"Live shared review · changes synchronize across devices",closed:"Review closed · the author is evaluating the returned changes",released:"Review completed",draining:"The AIW is finishing its current turn before review",source_changed:"The working source changed · contact the author"}[state]||"Connected");
   }
   let syncTimer, idleReads=0;
@@ -710,12 +748,13 @@
       try{apply(await command(pendingNote));pendingNote=null;note.value="";el.quote=el.replyTo="";el.context.textContent="";el.commentForm.hidden=true;if(!el.editing&&!el.dirty)el.editor.hidden=true;el.comment.focus();status("Comment saved.");}catch(e){status(e.message);if(/too old to replay/.test(e.message)){pendingNote=null;void sync();}}
       finally{send.disabled=false;note.readOnly=false;}
     });
-    controls.append(send);commentForm.append(label,ReadingTools.spelling(note),controls);el.editor.append(dismiss);
+    const ask=btn(roomKind==="discussion"?"Ask about this topic":"Ask about this section",()=>askEdition(id));
+    controls.append(send,ask);commentForm.append(label,ReadingTools.spelling(note),controls);el.editor.append(dismiss);
   }
   $("name").addEventListener("change",()=>{for(const cell of cells.values())if(cell.dirty)cell.requestSave?.();});
   window.addEventListener("beforeunload",e=>{if(writes.size||[...cells.values()].some(c=>c.dirty||c.note?.value)){e.preventDefault();e.returnValue="";}});
   async function start(){
-    if(owner&&parent===window)throw Error("Open the working manuscript from the owner dashboard.");
+    if(owner&&parent===window)throw Error("Open the working document from the owner dashboard.");
     if(parent!==window&&(owner||(author&&new URLSearchParams(location.search).has("owner-tools")))){
       const chan=new MessageChannel();port=chan.port1;port.onmessage=e=>{
         if(e.data?.type==="feedback-owner-ready"){enableModeration();return;}
@@ -724,7 +763,7 @@
       parent.postMessage({type:"academic-observatory-owner"} ,location.origin,[chan.port2]);$("name").value="Max";
     }
     if(!owner){
-      if(!uuid.test(room)||(!practice&&!/^[A-Za-z0-9_-]{43}$/.test(params.get("key")||"")))throw Error("Open the article link supplied by the author.");
+      if(!uuid.test(room)||(!practice&&!/^[A-Za-z0-9_-]{43}$/.test(params.get("key")||"")))throw Error("Open the review link supplied by the owner.");
       remote=ReviewRoomTransport(params);if(author)$("name").value="Max";
     }
     if(!owner&&!author){

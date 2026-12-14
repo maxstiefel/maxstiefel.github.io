@@ -12,6 +12,15 @@ const methodsFields = {
   time_coverage: "Time coverage", key_outputs: "Outputs"
 };
 
+function methodsReaderCard(doc, owner) {
+  const name = "Open working methods document";
+  let open = '<p class="empty">The live review is unavailable in this edition. You can still read the saved chapters below.</p>';
+  if (owner && doc) open = '<button type="button" class="primary" data-review-document="methods">'+name+'</button>';
+  else if (doc?.discussionUrl) open = '<a class="button primary" href="'+esc(doc.discussionUrl)+'">'+name+'</a>';
+  return '<section class="panel flow methods-doc"><h2>Shared document</h2><p>Click a paragraph to suggest an edit, or highlight a passage to comment in the margin. Everyone reviewing this document can see the suggestions and replies.</p><div class="methods-actions">'+open+
+    (owner && doc ? '<button type="button" data-returned-review="methods">Review changes</button>' : '')+'</div></section>';
+}
+
 function methodsReading(chapter, chapters) {
   if (!chapter) return "";
   const blocks = chapter.blocks.filter(b => b.text !== chapter.name && b.text !== chapter.name + ":");
@@ -57,7 +66,8 @@ function methodsProposals(m) {
 
 function methodsPage() {
   const m = data.methods;
-  let h = heading("ClimateCheck","Global methods document","Read the working edition, review production changes, and approve wording for the next revision.");
+  let h = heading("ClimateCheck","Global methods document","Review the methods together and check the formatted edition before sharing it with clients.");
+  h += methodsReaderCard(data.reviewDocuments?.find(d=>d.id==="methods"), true);
   if (!m?.chapters?.length) return h+'<p class="empty">The methods document is unavailable in this snapshot.</p>';
   const chapter = m.chapters.find(c => c.name === methodsChapter) || m.chapters.find(c => c.name === "Heat") || m.chapters[0];
   methodsChapter=chapter.name;
@@ -70,9 +80,9 @@ function methodsPage() {
     '<details><summary>Import a revised Word document</summary><p>Choose a Word file based on this edition. Importing saves it as the working document and archives the previous revision.</p>'+
     '<label>Revised .docx <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-method-file></label>'+
     '<button type="button" data-method-import disabled>Approve and import revision</button></details></section>';
-  h += '<section class="panel flow methods-doc"><div class="card-top"><h2>Chapters</h2><label>Read chapter <select data-method-chapter>'+
+  h += '<details class="panel flow methods-doc"><summary>Read saved chapters</summary><div class="card-top"><label>Read chapter <select data-method-chapter>'+
     m.chapters.map(c=>'<option '+(c.name===chapter.name?'selected ':'')+'value="'+esc(c.name)+'">'+esc(c.name)+'</option>').join("")+
-    '</select></label></div><article class="methods-reading"><h2>'+esc(chapter.name)+'</h2>'+methodsReading(chapter,m.chapters)+'</article></section>';
+    '</select></label></div><article class="methods-reading"><h2>'+esc(chapter.name)+'</h2>'+methodsReading(chapter,m.chapters)+'</article></details>';
   h += '<section class="panel flow methods-doc"><div class="card-top"><h2>Production changes and wording</h2>'+
     '<button type="button" data-method-compose>Propose wording</button></div>'+
     (m.baselineAt ? '<p class="source">Monitoring began '+esc(date(m.baselineAt))+' with '+esc(m.productionBaseline)+' products listed in production.</p>' : '<p class="source">Waiting for the first production tracker observation.</p>')+
@@ -90,9 +100,6 @@ function methodsPage() {
   h += '<section class="panel flow methods-doc"><h2>Revision history</h2>'+
     (m.history.length ? '<ul>'+m.history.slice().reverse().map(x=>'<li>'+esc(x.action)+' · '+esc(time(x.at))+' <code>'+esc(x.after.slice(0,12))+'</code></li>').join("")+'</ul>' : '<p>The working file still matches the original Word package.</p>')+
     '<p class="source">Working revision <code>'+esc(m.revision.slice(0,12))+'</code></p></section>';
-  if (window.ReviewerOwner && (data.reviewDocuments||[]).some(d=>d.id==="methods")) {
-    h += ReviewerOwner.panel(data.reviewDocuments,"climatecheck","methods");
-  }
   return h;
 }
 
@@ -143,10 +150,15 @@ async function methodsCommand(button, packet, message) {
   if (button.disabled) return;
   button.disabled=true;
   try {
-    const response=await window.ReviewerOwner.request(packet);
+    const response=await window.ReviewerOwner.request({...packet,document:"methods"});
     // The owner might have locked or changed pages while the laptop was responding.
     if (!data || !secret) return;
-    if(response.reviewDocument)data.reviewDocuments=[...(data.reviewDocuments||[]).filter(d=>d.id!==response.reviewDocument.id),response.reviewDocument];
+    if(response.reviewDocument){
+      const documents=data.reviewDocuments||[], index=documents.findIndex(d=>d.id===response.reviewDocument.id);
+      if(index<0)documents.push(response.reviewDocument);
+      else Object.assign(documents[index],response.reviewDocument);
+      data.reviewDocuments=documents;
+    }
     if(response.methods){data.methods=response.methods;if(location.hash.split("/")[0]==="#methods")route();}
     if(message)announce(message);
     return response;
@@ -158,8 +170,13 @@ function wireMethods() {
   const m=data.methods;
   if (!m?.chapters?.length) return;
   const find=(q)=>main.querySelector(q);
-  find("[data-method-chapter]").onchange=e=>{methodsChapter=e.target.value;route();main.querySelector("[data-method-chapter]")?.focus();};
-  main.querySelectorAll("[data-read-chapter]").forEach(b=>b.onclick=()=>{methodsChapter=b.dataset.readChapter;route();});
+  function showChapter(name) {
+    methodsChapter=name;route();
+    const selector=main.querySelector("[data-method-chapter]");
+    if(selector){selector.closest("details").open=true;selector.focus();}
+  }
+  find("[data-method-chapter]").onchange=e=>showChapter(e.target.value);
+  main.querySelectorAll("[data-read-chapter]").forEach(b=>b.onclick=()=>showChapter(b.dataset.readChapter));
   clearMethodsPreview();
   const previewButton=find("[data-method-preview]");
   if (previewButton) previewButton.onclick=()=>{

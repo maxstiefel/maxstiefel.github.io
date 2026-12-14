@@ -838,9 +838,6 @@ function wireModelAnnotations(group,id,tab,ref) {
     if(!version)return;
     docId=modelId?"model/"+modelId:"product/"+id;
     page="products/"+id+"/"+version.id;title=product.name;edition=version.asOf;
-  }else if(group==="methods"){
-    scope=main.querySelector(".methods-reading");if(!scope)return;
-    docId="methods";page="methods";title="ClimateCheck methods";edition=data.methods?.filename||data.methods?.original;
   }else return;
   const doc=data.reviewDocuments?.find(row=>row.id===docId);
   const askQuestion=(anchor,draft)=>{

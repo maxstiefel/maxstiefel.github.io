@@ -32,6 +32,8 @@ window.ReviewerOwner = (() => {
   async function request(packet) {
     if (!context || !context.key) throw Error("Unlock the Observatory to manage reviews.");
     const {crypt,decrypt,key}=context;
+    if (packet.document==="methods" && ["methods.returnReview","review.decide","live.editor","live.read","methods.download"].includes(packet.action))
+      return ObservatoryOwnerCommand({...packet,operation:packet.action,action:"methods.review"});
     if(packet.action?.startsWith("feedback.")&&!["localhost","127.0.0.1"].includes(location.hostname)){
       const doc=context.docs.find(d=>d.id===packet.document);
       const link=doc?.authorUrl||doc?.discussionUrl;
@@ -69,6 +71,7 @@ window.ReviewerOwner = (() => {
   }
   function ownButtons(doc, directory = false) {
     const paper=doc.kind==="manuscript", id=html(doc.id);
+    if(doc.kind==="methods")return '<button type="button" data-review-document="methods">Open working methods document</button> <button type="button" data-returned-review="methods">Review changes</button>';
     return discussionLink(doc)+'<button type="button" class="secondary" data-review-document="'+id+'">'+html(directory?(paper?'Open working manuscript':'Open document'):doc.title)+'</button>'+
       (paper?' <button type="button" data-prepare-academic="'+id+'">Prepare or manage reviewers</button>':'')+
       ' <button type="button" data-manage-feedback="'+id+'">Manage feedback</button>';
@@ -132,10 +135,11 @@ window.ReviewerOwner = (() => {
     dlg.addEventListener("close",refreshDirectory,{once:true});
   }
   function liveReader(doc) {
-    const dlg=ownerDialog("Working manuscript"),frame=node("iframe");
+    const dlg=ownerDialog(doc.kind==="methods"?"Working methods document":"Working manuscript"),frame=node("iframe");
     dlg.style.width="min(1600px,96vw)";
     frame.title=doc.title;frame.referrerPolicy="no-referrer";
     frame.style.cssText="width:100%;height:78vh;border:0;margin-top:.6rem;background:#f8f7f2";
+    if(doc.kind==="methods")dlg.firstElementChild.insertBefore(button("Review changes",()=>openDoc(doc)),dlg.firstElementChild.lastElementChild);
     dlg.firstElementChild.insertBefore(button("Manage feedback",()=>manageFeedback(doc)),dlg.firstElementChild.lastElementChild);
     let port;
     function connect(e){
@@ -159,13 +163,14 @@ window.ReviewerOwner = (() => {
     if(doc.authorUrl){
       try{const u=new URL(doc.authorUrl);if(u.origin==="https://maxstiefel.github.io"&&u.pathname==="/aiw/academic-room.html"&&new URLSearchParams(u.hash.slice(1)).get("access")==="author")fragment=u.hash;}catch{}
     }
-    frame.src="./academic-room.html"+(fragment?"?owner-tools=1"+fragment:"#owner");dlg.append(frame);
+    const readerPath="./academic-room.html?owner-tools=1"+(doc.kind==="methods"?"&document=methods&discussion=climatecheck":"");
+    frame.src=readerPath+(fragment||"#owner");dlg.append(frame);
     // Resolve a just-released review locally while an older encrypted snapshot is still cached.
     if(fragment)request({action:"live.editor",document:doc.id}).then(fresh=>{
       if(!dlg.open||!fresh.authorUrl)return;
       const u=new URL(fresh.authorUrl),newRoom=new URLSearchParams(u.hash.slice(1)).get("room"),oldRoom=new URLSearchParams(fragment.slice(1)).get("room");
       if(newRoom!==oldRoom&&u.origin==="https://maxstiefel.github.io"&&u.pathname==="/aiw/academic-room.html"){
-        doc.authorUrl=fresh.authorUrl;frame.src="./academic-room.html?owner-tools=1"+u.hash;
+        doc.authorUrl=fresh.authorUrl;frame.src=readerPath+u.hash;
       }
     }).catch(()=>{});
   }
@@ -244,6 +249,8 @@ window.ReviewerOwner = (() => {
     } catch {} // The encrypted snapshot still displays the last recorded decisions away from the laptop.
   }
   async function openDoc(doc, current = false) {
+    const methods=doc.kind==="methods";
+    let reviewHeld=false;
     const session=++openCount;
     document.getElementById("review-owner-dialog")?.close();
     const dlg=node("dialog"); dlg.id="review-owner-dialog"; dlg.setAttribute("aria-label","Review workspace");
@@ -272,7 +279,9 @@ window.ReviewerOwner = (() => {
       if(index>=0)context.docs[index]=fresh;
       await openDoc(fresh,true);
     }
-    if(doc.kind!=="product") {
+    if(methods){
+      reading.hidden=true;
+    } else if(doc.kind!=="product") {
       if(!current)updateDocument().catch(()=>{});
       const blocks=await unpack(doc.content);
       if(session!==openCount||!dlg.open)return;
@@ -308,8 +317,13 @@ window.ReviewerOwner = (() => {
                        button("Download separate key",()=>download(slug+"-key.txt",shareKey+"\n","text/plain")));
         status.textContent="The private reviewer copy is ready.";
       });
+    } else {
+      reading.hidden=true;
+      status.textContent="Approved feedback is recorded here for this product’s next review.";
+    }
+    if(doc.kind!=="product"){
       const incoming=node("input");incoming.type="file";incoming.accept=".aiwreview,application/json";incoming.hidden=true;actions.append(incoming);
-      action("Import reviewer feedback",()=>incoming.click());
+      action(methods?"Import offline feedback":"Import reviewer feedback",()=>incoming.click());
       incoming.onchange=async()=>{
         const f=incoming.files[0]; if(!f)return;
         try{
@@ -323,16 +337,16 @@ window.ReviewerOwner = (() => {
           await refresh();status.textContent="Feedback imported. Review each suggestion below.";
         }catch(e){status.textContent=e.message;}finally{incoming.value="";}
       };
-    } else {
-      reading.hidden=true;
-      status.textContent="Approved feedback is recorded here for this product’s next review.";
     }
     async function refresh() {
-      const {submissions}=await request({action:"review.state",document:doc.id}); draw(submissions);
+      const result=await request({action:methods?"methods.returnReview":"review.state",document:doc.id});
+      reviewHeld=methods && result.held===true;
+      if(methods)status.textContent=reviewHeld?"Testing is active. Suggestions stay in the Observatory until project delivery resumes.":"Approve individual suggestions to update the working methods document.";
+      draw(result.submissions);
     }
     function draw(records) {
       decisions.replaceChildren(node("h3","Returned feedback"));
-      if(!records.length){decisions.append(node("p","No reviewer feedback has been imported for this document."));return;}
+      if(!records.length){decisions.append(node("p",methods?"No shared edits or comments are awaiting review.":"No reviewer feedback has been imported for this document."));return;}
       for (const r of records) {
         const group=node("section");group.append(node("h4",r.reviewer+" · "+new Date(r.received).toLocaleDateString()));
         for (const [index,item] of r.items.entries()) {
@@ -346,11 +360,14 @@ window.ReviewerOwner = (() => {
           if(item.comment)row.append(node("p",item.comment));
           if(item.status==="pending") {
             for(const decision of ["approve","reject"]) {
-              row.append(button(decision==="approve"?"Approve this suggestion":"Decline",async()=>{
-                for(const b of row.querySelectorAll("button"))b.disabled=true;
-                try{await request({action:"review.decide",submissionId:r.id,index,decision});await refresh();await updateDocument();}
-                catch(e){status.textContent=e.message;for(const b of row.querySelectorAll("button"))b.disabled=false;}
-              }));
+              const control=button(decision==="approve"?"Approve this suggestion":"Decline",async()=>{
+                const states=Array.from(row.querySelectorAll("button"),b=>[b,b.disabled]);
+                for(const [b] of states)b.disabled=true;
+                try{await request({action:"review.decide",document:doc.id,submissionId:r.id,index,decision});await refresh();if(!methods)await updateDocument();}
+                catch(e){status.textContent=e.message;for(const [b,disabled] of states)b.disabled=disabled;}
+              });
+              control.disabled=decision==="approve"&&reviewHeld;
+              row.append(control);
             }
           }else if(item.reason)row.append(node("p",item.reason));
           group.append(row);
@@ -368,7 +385,7 @@ window.ReviewerOwner = (() => {
       const b=e.target.closest("[data-review-document],[data-prepare-academic],[data-manage-feedback],[data-returned-review]"); if(!b)return;
       const doc=context.docs.find(d=>d.id===(b.dataset.reviewDocument||b.dataset.prepareAcademic||b.dataset.manageFeedback||b.dataset.returnedReview));
       if(b.dataset.manageFeedback && doc && context.key){manageFeedback(doc);return;}
-      if(doc?.kind==="manuscript"&&!b.dataset.returnedReview){
+      if((doc?.kind==="manuscript"||doc?.kind==="methods")&&!b.dataset.returnedReview){
         if(b.dataset.prepareAcademic)managePaper(doc);else liveReader(doc);
         return;
       }
