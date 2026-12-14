@@ -304,6 +304,41 @@ function heading(label, title, desc) {
     "</div>"
   );
 }
+function bindQuestionContexts(group, id, tab) {
+  function add(target, text, context, placement = "afterend") {
+    if (!target) return;
+    const catalog = ObservatoryQuestions.catalog(data, climateGuest);
+    if (!ObservatoryQuestions.scopeRows(catalog, context).length) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ask-context";
+    button.textContent = text;
+    button.addEventListener("click", () =>
+      ObservatoryQuestions.askWorkspace(data, climateGuest, location.hash, context));
+    target.insertAdjacentElement(placement, button);
+  }
+  const project = records().find(p => p.group === group && p.id === id);
+  if (project) {
+    const base = href(group, id);
+    const nav = main.querySelector("nav.tabs");
+    add(nav, group === "climatecheck" ? "Ask about this model" : "Ask about this project", {route: base}, "beforebegin");
+    const current = climateGuest && tab !== "validation" ? "guide" : (tab || "progress");
+    const labels = {progress:"progress", review:"the AIW review", guide:"the model guide", validation:"validation", timing:"processing time", articles:"these articles"};
+    if (Object.hasOwn(labels, current))
+      add(nav, "Ask about " + labels[current], {route: href(group, id, current)});
+    for (const paper of main.querySelectorAll(".paper > h3"))
+      add(paper, "Ask about this paper", {route: href(group, id, "articles"), subject: paper.textContent});
+  } else if (group === "products") {
+    const version = main.querySelector("#brief-version");
+    if (version)
+      add(version.closest(".version-choice"), "Ask about this version", {route: href("products", id, version.value)});
+  } else if (group === "methods") {
+    for (const title of main.querySelectorAll(".methods-reading > h2, .methods-reading > details > summary")) {
+      if (title.parentElement.matches("article, details"))
+        add(title, "Ask about this chapter", {route:"#methods", subject:title.textContent});
+    }
+  }
+}
 function tabs(opts, selected, path) {
   return (
     '<nav class="tabs" aria-label="Report views">' +
@@ -850,7 +885,7 @@ function route() {
     main.innerHTML='<section class="workspace-gate"><h1>'+esc(title)+'</h1><button type="button" class="primary" data-unlock>Unlock workspace</button></section>';return;
   }
   if(climateGuest){
-    g=guestRoute(g,id,tab);wireModelAnnotations(g,id,tab,ref);$("#crumb").textContent=g==="climatecheck"?"Models":titles[g];
+    g=guestRoute(g,id,tab);bindQuestionContexts(g,id,tab);wireModelAnnotations(g,id,tab,ref);$("#crumb").textContent=g==="climatecheck"?"Models":titles[g];
     document.title=$("#crumb").textContent+" · ClimateCheck Observatory";$("#access").textContent="ClimateCheck access";
     $("#asof").textContent=time(data.generatedAt);nav.querySelector('[data-nav="'+g+'"]')?.classList.add("active");return;
   }
@@ -936,6 +971,7 @@ function route() {
   if(g==="reviewers" && data)ReviewerOwner.refreshDirectory();
   if(g==="methods" && data)wireMethods();
   wireResearchViews();
+  bindQuestionContexts(g,id,tab);
   wireModelAnnotations(g,id,tab,ref);
   if (ref) {
     Array.from(main.querySelectorAll("[data-ref]"))

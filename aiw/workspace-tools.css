@@ -7,7 +7,14 @@
 .observatory-question-dialog label{grid-column:1/-1;font-weight:600}
 .observatory-question-dialog input,.audience-picker select{font:inherit;font-size:16px;min-width:0;border:1px solid #9aada8;border-radius:6px;padding:.65rem}
 .question-prompts{display:flex;gap:.4rem;flex-wrap:wrap}
-.question-prompts button{font-size:.85rem}
+.question-prompts button{font-size:.85rem;white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:start}
+.ask-context{display:inline-block;width:fit-content;max-width:100%;margin:0 0 .85rem;padding:.42rem .8rem;border:1px solid #aec4b8;border-radius:.45rem;background:#f2f7f3;color:#174d3b;font:inherit;font-size:.88rem;font-weight:600;cursor:pointer}
+.ask-context:hover,.ask-context:focus-visible{background:#e3eee6;border-color:#54826b}
+.question-scope{display:grid;grid-column:1/-1;gap:.35rem;min-width:0}
+.question-scope select{font:inherit;font-size:16px;max-width:100%;width:100%;min-width:0;padding:.55rem;border:1px solid #9aada8;border-radius:6px;background:white;color:inherit}
+.observatory-question-dialog .question-actions{display:flex;flex-wrap:wrap;gap:.5rem;grid-column:1/-1}
+.observatory-question-dialog form input{width:100%;box-sizing:border-box;grid-column:1/-1}
+.question-request-status{line-height:1.5;overflow-wrap:anywhere}
 .question-result{border-top:1px solid #d4dfda;margin-top:.9rem;padding-top:.8rem}
 .question-result h3,.question-result h4,.question-result p{margin:.3rem 0}
 .question-result p{line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}

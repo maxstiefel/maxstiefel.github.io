@@ -1,6 +1,6 @@
 "use strict";
 const ObservatoryQuestions = (() => {
-  const stop=new Set("a an and are as at be by can could did do does for from has have how i in is it me my of on or our should so that the their there these this to us was we what when where which who why will with would you about tell show explain find please".split(" "));
+  const stop=new Set("a an and are as at be been by can could did do does for from has have how i in is it me my of on or our should so that the their there these this to us was we what when where which who why will with would you about tell show explain find please".split(" "));
   const synonyms={validated:"validation",validate:"validation",validating:"validation",performance:"validation",accuracy:"validation",dataset:"input",datasets:"input",inputs:"input",findings:"result",results:"result",limitations:"limit",caveats:"limit",limits:"limit",methodology:"method",framework:"method",operate:"work",models:"model",gaps:"gap",memory:"ram",papers:"paper",articles:"paper",article:"paper",subscriptions:"subscription",usage:"use"};
   const words=s=>String(s).toLowerCase().normalize("NFKD").match(/[a-z0-9]+/g)?.filter(w=>!stop.has(w)).map(w=>synonyms[w]||w)||[];
   const join=(...fields)=>fields.flat(Infinity).filter(x=>typeof x==="string"&&x.trim()).join(" ");
@@ -9,7 +9,9 @@ const ObservatoryQuestions = (() => {
   let dialog=null;
   function close(){if(dialog){dialog.close();dialog=null;}}
   function catalog(snapshot,guest){
-    if(records.has(snapshot))return records.get(snapshot);
+    if(!records.has(snapshot))records.set(snapshot,new Map());
+    const audiences=records.get(snapshot);
+    if(audiences.has(Boolean(guest)))return audiences.get(Boolean(guest));
     const rows=[];
     const add=(subject,label,text,to,tags="")=>{
       if(typeof text==="string" && text.trim())rows.push({subject,label,text:text.trim(),to,tags});
@@ -19,8 +21,9 @@ const ObservatoryQuestions = (() => {
       const base="#"+[p.group,p.id].map(encodeURIComponent).join("/"), title=p.name, g=p.modelGuide||{};
       const addP=(label,text,tab,tags)=>add(title,label,text,base+(tab?"/"+tab:""),tags);
       if(!guest){
-        addP("Latest progress",p.summary,"","status progress accomplishments");
-        addP("Next work",p.next,"","direction next gap");
+        addP("Latest progress",p.summary,"progress","status progress accomplishments");
+        addP("Next work",p.next,"progress","direction next gap");
+        addP("Last verified finding",p.verifiedFinding?.text,"progress","scientific finding");
         for(const a of p.papers||[]){
           add(a.title,"Abstract",a.abstract,base+"/articles","paper objective abstract "+title);
           for(const f of a.findings||[])add(a.title,"Main findings",f,base+"/articles","paper result "+title);
@@ -39,6 +42,14 @@ const ObservatoryQuestions = (() => {
       for(const r of p.validationGlossary||[])addP(r.term,r.meaning,"validation","meaning glossary");
       for(const r of p.validationCoverage||[])addP(r.dimension,join(r.question,r.status,r.evidence,r.next),"validation","validation coverage test");
       for(const r of p.validation||[])addP(r.metric,join(String(r.value??""),r.interpretation,r.geography,r.sample,r.limitation),"validation","validation metric");
+      for(const chart of p.charts||[]){
+        addP(chart.title,chart.description,"validation",join("chart validation",chart.metric));
+        for(const point of chart.series||[])if(typeof point.value==="number"||typeof point.value==="string")
+          addP(chart.title,join(point.label,chart.metric,String(point.value),chart.unit),"validation","chart validation metric");
+      }
+      for(const fig of p.figures||[])addP(fig.title,fig.caption,"validation","validation map graphic");
+      for(const point of p.mapPoints||[])addP(point.name,join(point.metric,String(point.value??""),point.unit,point.scope),"validation","validation map location");
+      for(const layer of p.outputAtlas?.layers||[])addP(layer.title,join(p.outputAtlas.edition,layer.detail),"validation","spatial output map");
     }
     for(const p of snapshot.productCatalog?.products||[])for(const v of p.versions||[]){
       const link="#products/"+encodeURIComponent(p.id)+"/"+encodeURIComponent(v.id);
@@ -51,7 +62,7 @@ const ObservatoryQuestions = (() => {
         const latest=snapshot.reviews?.[p.group]?.[p.id];
         for(const para of (latest?.text||"").split(/\n\s*\n/)){
           if(para.length>45 && !/^\s*(?:#{1,6}\s*)?sources?\b/i.test(para))
-            add(p.name,"AIW review · "+(latest.date||"latest edition"),para,"#reviews","scientific direction status review");
+            add(p.name,"AIW review · "+(latest.date||"latest edition"),para,"#"+[p.group,p.id,"review"].map(encodeURIComponent).join("/"),"scientific direction status review");
         }
       }
       for(const d of snapshot.reviewDocuments||[])if(d.kind==="manuscript")
@@ -68,7 +79,7 @@ const ObservatoryQuestions = (() => {
       ]) add("Workspace",label,desc,url,tags);
     }
     add("ClimateCheck","Review a model","Open a model, choose the model guide or validation tab, and use the comment control to discuss a section or selected text.","#climatecheck","reviewer comment select feedback");
-    records.set(snapshot,rows);return rows;
+    audiences.set(Boolean(guest),rows);return rows;
   }
   const revisionIndexes=new WeakMap();
   function workspaceRevision(snapshot,row){
@@ -109,15 +120,61 @@ const ObservatoryQuestions = (() => {
     return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
   }
   function articleRows(title,blocks,climate,overview){
-    const rows=[];let section=title;
+    const rows=[], sections=new Map();let section=title, sectionRoute="";
+    for(const block of blocks){
+      const route="#passage-"+block.id;
+      if(block.kind==="heading"){section=block.text;sectionRoute=route;}
+      sections.set(block.id,{name:section,route:climate?route:sectionRoute||route});
+    }
     for(const [key,label] of [["findings","Main findings"],["limitations","Caveats and limits"],["remaining","Remaining work"]])
-      for(const item of overview?.[key]||[])rows.push({subject:title,label,text:item.text,to:"#passage-"+item.block,tags:"paper "+label});
+      for(const item of overview?.[key]||[])rows.push({subject:title,label,text:item.text,to:"#passage-"+item.block,sectionRoute:sections.get(item.block)?.route,tags:"paper "+label});
     for(const b of blocks){
-      if(b.kind==="heading")section=b.text;
-      if(b.text?.trim())rows.push({subject:title,label:section,text:b.text,to:"#passage-"+b.id,tags:climate?"discussion":"manuscript paper"});
+      if(b.text?.trim())rows.push({subject:title,label:sections.get(b.id).name,text:b.text,to:"#passage-"+b.id,sectionRoute:sections.get(b.id).route,tags:climate?"discussion":"manuscript paper"});
     }
     rows.push({subject:"Reviewer workspace",label:"Comment on a passage",text:climate?"Choose a discussion topic to post a comment or reply to a colleague.":"Select a passage to comment. Click editable wording to suggest a change. Your colleagues can read saved feedback in the shared room.",tags:"how comment feedback reviewer",to:""});
     return rows;
+  }
+  function scopeRows(rows,context={}){
+    const {route,subject,label}=context;
+    const within=value=>value===route||value?.startsWith(route+"/");
+    return rows.filter(row=>(!route||within(row.to)||within(row.sectionRoute))&&
+      (!subject||row.subject===subject)&&(!label||row.label===label));
+  }
+  const scopeKey=c=>JSON.stringify([c.route||"",c.subject||"",c.label||""]);
+  function workspaceScopes(snapshot,guest){
+    const rows=catalog(snapshot,guest);
+    const options=[{label:guest?"All ClimateCheck materials":"Entire workspace",context:{}}];
+    function add(label,context,branch){
+      if(scopeRows(rows,context).length)options.push({label,context,branch});
+    }
+    const tabs={progress:"Progress",guide:"Model guide",validation:"Validation",timing:"Processing time",review:"AIW review",articles:"Articles"};
+    for(const p of snapshot.projects||[]){
+      if(guest&&p.group!=="climatecheck")continue;
+      const route="#"+[p.group,p.id].map(encodeURIComponent).join("/");
+      add(p.name,{route});
+      for(const [tab,label] of Object.entries(tabs))add(p.name+" · "+label,{route:route+"/"+tab},route);
+      for(const paper of p.papers||[])add(paper.title,{route:route+"/articles",subject:paper.title},route);
+    }
+    for(const p of snapshot.productCatalog?.products||[]){
+      const route="#products/"+encodeURIComponent(p.id);
+      add(p.name+" · Product briefs",{route});
+      for(const v of p.versions||[])add(p.name+" · "+v.label,{route:route+"/"+encodeURIComponent(v.id)},route);
+    }
+    add("Methods document",{route:"#methods"});
+    for(const c of snapshot.methods?.chapters||[])add(c.name,{route:"#methods",subject:c.name},"#methods");
+    if(!guest)for(const [route,label] of [["#usage","LLM usage"],["#cv","Academic CV"],["#compute","Compute usage"]])add(label,{route});
+    return options;
+  }
+  function documentScopes(title,blocks,climate,overview){
+    const rows=articleRows(title,blocks,climate,overview);
+    const options=[{label:climate?"Entire discussion":"Entire paper",context:{}}];
+    const sections=new Set(rows.map(r=>r.sectionRoute));
+    for(const b of blocks){
+      const route="#passage-"+b.id;
+      if(sections.has(route))
+        options.push({label:b.text?.slice(0,140)||"Passage",context:{route}});
+    }
+    return options;
   }
   function rank(rows,query,context){
     const q=[...new Set(words(query))];if(!q.length)return [];
@@ -140,52 +197,102 @@ const ObservatoryQuestions = (() => {
     const seen=new Set();
     return ranked.filter(r=>{if(seen.has(r.row.text))return false;seen.add(r.row.text);return true;}).slice(0,4).map(r=>r.row);
   }
-  function open(rows,scope,examples,context,onGo,access){
+  function open(rows,options,initialScope,examples,onGo,access){
     close();
     const dlg=node("dialog");dialog=dlg;dlg.className="observatory-question-dialog";dlg.setAttribute("aria-label","Ask a question");
-    const heading=node("div");heading.className="question-head";const x=node("button","Close");x.type="button";x.onclick=close;heading.append(node("h2","Ask a question"),x);
-    const input=node("input");input.type="search";input.maxLength=400;input.required=true;input.placeholder=examples[0];input.id="observatory-question-input";
+    const heading=node("div");heading.className="question-head";
+    const x=node("button","Close");x.type="button";x.onclick=close;heading.append(node("h2","Ask a question"),x);
+    const input=node("input");input.type="search";input.maxLength=400;input.required=true;input.placeholder="Ask a question…";input.id="observatory-question-input";
     const label=node("label","Your question");label.htmlFor=input.id;
-    const ask=node("button","Find answer");ask.type="submit";ask.className="primary";
-    const form=node("form");form.append(label,input,ask);
+    const scopeBox=node("div");scopeBox.className="question-scope";
+    const select=node("select");select.id="observatory-question-scope";
+    const scopeLabel=node("label","Search in");scopeLabel.htmlFor=select.id;scopeBox.append(scopeLabel,select);
+    let selected=options.find(o=>scopeKey(o.context)===scopeKey(initialScope));
+    if(!selected){
+      selected={label:initialScope.label||initialScope.subject||initialScope.route||"Selected section",context:initialScope};
+      options=[...options,selected];
+    }
+    const actions=node("div");actions.className="question-actions";
+    const ask=node("button","Search without tokens");ask.type="submit";ask.className="primary";
+    const ai=node("button","Request AI answer");ai.type="button";actions.append(ask);
+    if(access)actions.append(ai);
+    const form=node("form");form.append(scopeBox,label,input,actions);
     const prompts=node("div");prompts.className="question-prompts";
-    const answer=node("section");answer.setAttribute("aria-live","polite");
-    function submit(){answer.replaceChildren();const found=rank(rows,input.value,context);
-      if(!found.length){answer.append(node("p","I couldn’t find an answer in this workspace. Try a model name, paper title, measure, or section heading."));return;}
+    const answer=node("section");answer.className="question-results";answer.setAttribute("aria-live","polite");
+    const notice=node("p");notice.className="question-request-status";notice.setAttribute("role","status");
+    let generation=0,previousPacket=null,requestFinished=false;
+    function clear(){
+      generation++;previousPacket=null;requestFinished=false;answer.replaceChildren();notice.textContent="";
+      ai.disabled=false;ai.textContent="Request AI answer";
+    }
+    function scoped(){return scopeRows(rows,selected.context);}
+    function drawSelector(){
+      select.replaceChildren();
+      const branch=selected.branch||selected.context.route;
+      for(const option of options){
+        if(option.branch && option.branch!==branch && option!==selected)continue;
+        const el=node("option",option.label);el.value=String(options.indexOf(option));el.selected=selected===option;select.append(el);
+      }
+      prompts.replaceChildren();
+      for(const q of examples(selected)){
+        const b=node("button",q);b.type="button";b.onclick=()=>{input.value=q;search();};prompts.append(b);
+      }
+    }
+    function results(found){
+      answer.replaceChildren();
       found.forEach((r,i)=>{const item=node("article");item.className="question-result";
-        item.append(node(i?"h4":"h3",r.subject+" · "+r.label));
-        const excerpt=node("p");excerpt.textContent=r.text;item.append(excerpt);
+        item.append(node(i?"h4":"h3",r.subject+" · "+r.label),node("p",r.text));
         if(r.to){const link=node("a","Open section");link.href=r.to;link.onclick=e=>{if(onGo){e.preventDefault();close();onGo(r.to);}else close();};item.append(link);}
         answer.append(item);
       });
-      if(!access){
-        answer.append(node("p","Open your live reviewer invitation to request a short explanation."));
-        return;
-      }
-      const controls=node("div"),explain=node("button","Explain these results"),notice=node("p");
-      explain.type="button";notice.setAttribute("role","status");
-      notice.textContent="Max approves model use. An approved explanation can be reused for this edition.";
-      const question=input.value.trim();
-      explain.onclick=async()=>{
-        explain.disabled=true;notice.textContent="Checking for an approved explanation…";
-        try{
-          const passages=await Promise.all(found.slice(0,3).map(async r=>passageId(passage(r,await access.revision(r)))));
-          const r=await access.send({question,passages});
-          notice.textContent=r.status==="ready"?r.answer:r.message;
-          explain.hidden=["ready","declined","stale"].includes(r.status);
-          explain.textContent="Check request status";
-        }catch(e){notice.textContent=e.message||"The request service is unavailable. Try again.";}
-        finally{explain.disabled=false;}
-      };
-      controls.append(explain,notice);answer.append(controls);
-
     }
-    form.onsubmit=e=>{e.preventDefault();if(input.value.trim())submit();};
-    for(const s of examples){const b=node("button",s);b.type="button";b.onclick=()=>{input.value=s;submit();};prompts.append(b);}
-    dlg.append(heading,node("p",scope),form,prompts,answer);document.body.append(dlg);
-    dlg.onclose=()=>{dlg.remove();if(dialog===dlg)dialog=null;};dlg.showModal();input.focus();
+    function search(){
+      clear();const found=rank(scoped(),input.value);
+      if(found.length)results(found);
+      else answer.append(node("p","No matching passage was found in this scope. Try another term or change the scope."));
+    }
+    ai.onclick=async()=>{
+      if(!input.value.trim()){input.value="";input.reportValidity();return;}
+      if(requestFinished)return;
+      const current=++generation;
+      const pool=scoped(),found=rank(pool,input.value);
+      // A selected project or section can supply context even when the question uses different terminology.
+      const fallback=[];
+      if(!found.length){
+        const seen=new Set();
+        for(const r of pool){
+          if(r.subject==="Reviewer workspace" || r.text===r.label || seen.has(r.text))continue;
+          seen.add(r.text);fallback.push(r);
+          if(fallback.length===3)break;
+        }
+      }
+      const isDocument=Boolean(onGo);
+      const support=found.length ? found.slice(0,3) : (selected.context.route||isDocument) ? fallback.slice(0,3) : [];
+      if(!support.length){notice.textContent="There are no supporting passages for this request. Choose a more specific scope or rephrase the question. No tokens were used.";return;}
+      ai.disabled=true;notice.textContent="Checking for an approved answer…";
+      if(!previousPacket)results(support);
+      try{
+        const packet=previousPacket||{question:input.value.trim(),passages:await Promise.all(support.map(async r=>passageId(passage(r,await access.revision(r)))))};
+        if(current!==generation)return;
+        if(Object.keys(selected.context).length)packet.context=selected.context;
+        previousPacket=packet;
+        const r=await access.send(packet);
+        if(current!==generation)return;
+        notice.textContent=r.status==="ready"?r.answer:r.message;
+        requestFinished=["ready","declined","stale"].includes(r.status);
+        ai.textContent=requestFinished?"Request complete":"Check request status";
+      }catch(e){if(current===generation)notice.textContent=e.message||"The request service is unavailable. Try again.";}
+      finally{if(current===generation)ai.disabled=requestFinished;}
+    };
+    form.onsubmit=e=>{e.preventDefault();if(input.value.trim())search();};
+    input.oninput=clear;
+    select.onchange=()=>{selected=options[Number(select.value)];clear();drawSelector();};
+    drawSelector();
+    const cost=node("p",access?"Search is instant and uses zero tokens. AI answers use model tokens and up to three passages. New requests wait for Max’s approval.":"Search this downloaded edition without tokens. Open the live invitation to request an AI answer.");
+    dlg.append(heading,cost,form,prompts,notice,answer);document.body.append(dlg);
+    dlg.onclose=()=>{generation++;dlg.remove();if(dialog===dlg)dialog=null;};dlg.showModal();input.focus();
   }
-  function askWorkspace(snapshot,guest,context){
+  function askWorkspace(snapshot,guest,route,explicitScope){
     const access={
       revision:r=>workspaceRevision(snapshot,r),
       send:async packet=>{
@@ -217,15 +324,29 @@ const ObservatoryQuestions = (() => {
         });
       }
     };
-    open(catalog(snapshot,guest),guest?"Answers from the ClimateCheck models, product briefs, and methods you can view.":"Answers from your projects and workspace. Each match opens the relevant section.",
-      guest?["How was wildfire validated?","What inputs does the flood model use?"]:["How was wildfire validated?","How can I compare CPU and GPU usage?"],context,null,access);
+    const options=workspaceScopes(snapshot,guest);
+    const supported=options.filter(o=>o.context.route && !o.context.subject &&
+      (route===o.context.route || route?.startsWith(o.context.route+"/"))).sort((a,b)=>b.context.route.length-a.context.route.length);
+    const initial=explicitScope||supported[0]?.context||{};
+    const examples=o=>{
+      if(!o.context.route)return ["How was the wildfire model validated?",guest?"What inputs does the flood model use?":"How can I compare CPU and GPU usage?"];
+      if(o.context.route.startsWith("#academic/"))return ["What are the main findings?","What still needs work?"];
+      if(o.context.route.startsWith("#climatecheck/"))return ["What has been validated?","What are the limitations?"];
+      return ["What does this cover?"];
+    };
+    open(catalog(snapshot,guest),options,initial,examples,null,access);
   }
-  function askDocument(title,blocks,climate=false,overview=null,access=null){
-    open(articleRows(title,blocks,climate,overview),"Search this edition for a passage that answers your question.",climate?["What validation was performed?","How do I comment?"]:["What are the main findings?","What are the limitations?"],"",to=>{
+  function askDocument(title,blocks,climate=false,overview=null,access=null,sectionBlockId=null){
+    const rows=articleRows(title,blocks,climate,overview);
+    const options=documentScopes(title,blocks,climate,overview);
+    const anchor=sectionBlockId && "#passage-"+sectionBlockId;
+    const section=anchor && rows.find(r=>r.to===anchor)?.sectionRoute;
+    const initial=anchor?{route:section||anchor}:{};
+    open(rows,options,initial,()=>climate?["What validation was performed?","How do I comment?"]:["What are the main findings?","What are the limitations?"],to=>{
       const el=document.getElementById(to.slice(1));if(el){el.scrollIntoView({block:"center"});el.focus({preventScroll:true});}
     },access);
   }
-  return {askWorkspace,askDocument,close,rank,catalog,articleRows,workspaceRevision,passage};
+  return {askWorkspace,askDocument,close,rank,catalog,articleRows,workspaceRevision,passage,scopeRows,workspaceScopes,documentScopes};
 })();
 
 if(typeof module!=="undefined"&&module.exports)module.exports=ObservatoryQuestions;

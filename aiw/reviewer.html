@@ -99,7 +99,15 @@ function draw(block){
  comment.value=previous?.comment??"";comment.maxLength=12000;el.comment=comment;label.append(comment);box.append(label,ReadingTools.spelling(comment));comment.oninput=()=>edit(block,el);
  toggle.onclick=()=>{el.open=!el.open;refreshPassage(block);if(el.open)comment.focus();};
  container.append(toggle,box);$("paper").append(container);elements.set(block.id,el);refreshPassage(block);
- if(block.kind==="heading"){const option=make("option",block.text);option.value=block.id;$("sections").append(option);}
+ if(block.kind==="heading"){
+   const option=make("option",block.text);option.value=block.id;$("sections").append(option);
+   if(typeof ObservatoryQuestions!=="undefined"){
+     const ask=make("button","Ask about this section");ask.type="button";
+     ask.setAttribute("aria-label","Ask about this section — "+block.text);
+     ask.onclick=()=>ObservatoryQuestions.askDocument(review.title,review.blocks,review.kind!=="manuscript",null,null,block.id);
+     toggle.after(ask);
+   }
+ }
 }
 async function unlock(){
  if(!envelope){say("Open the reviewer HTML file supplied with your invitation.");return;}

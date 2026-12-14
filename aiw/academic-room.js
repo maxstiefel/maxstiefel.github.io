@@ -50,7 +50,17 @@
     });
   }
   function active(){return state==="open"||((owner||author)&&state==="draft");}
-  let displayedRoom,moderationAvailable=false;
+  let displayedRoom,readerEdition,moderationAvailable=false;
+  function askEdition(sectionId){
+    if(!readerEdition)return;
+    const {title,blocks,overview,revision}=readerEdition;
+    ObservatoryQuestions.askDocument(title,blocks,climate,overview,{
+      revision:()=>revision,
+      send:packet=>command({op:"token.request",...packet}),
+    },sectionId);
+  }
+  $("ask-room").textContent=climate?"Ask about this discussion":"Ask about this paper";
+  $("ask-room").onclick=()=>askEdition();
   async function moderate(op,extra={}){
     try{
       const result=await command({op,room:displayedRoom,serial,...extra});
@@ -514,6 +524,15 @@
         });
       }
       tools.append(el.comment);wrap.append(display,rich,tools);
+      if(b.kind==="heading"){
+        const ask=btn(climate?"Ask about this topic":"Ask about this section",()=>askEdition(b.id));
+        ask.setAttribute("aria-label",ask.textContent+" — "+b.text);
+        if(climate)tools.append(ask);
+        else{
+          ask.className="ask-section";
+          display.after(ask);
+        }
+      }
       if(climate)wrap.append(editor,notes);
       else{
         editor.dataset.block=b.id;
@@ -555,7 +574,7 @@
       if(climate)for(const [id,el] of cells){
         if(!present.has(id)){el.wrap.remove();el.sectionLink?.remove();cells.delete(id);}
       }
-      $("ask-room").onclick=()=>ObservatoryQuestions.askDocument(v.title,v.blocks,climate,v.overview,{revision:()=>v.revision,send:packet=>command({op:"token.request",...packet})});
+      readerEdition=v;
       build(v.blocks,!revisionChanged&&cells.size>0);showOverview(v.overview);
       if(!climate){
         const metadata=articleMetadata(v.articleMetadata);
