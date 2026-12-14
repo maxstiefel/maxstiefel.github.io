@@ -843,7 +843,18 @@ function wireModelAnnotations(group,id,tab,ref) {
     docId="methods";page="methods";title="ClimateCheck methods";edition=data.methods?.filename||data.methods?.original;
   }else return;
   const doc=data.reviewDocuments?.find(row=>row.id===docId);
-  ModelAnnotations.bind({main:scope,doc,route:page,title,edition:(edition||data.generatedAt).slice(0,100),pick:ref==="discuss",owner:!climateGuest});
+  const askQuestion=(anchor,draft)=>{
+    const context={route:"#"+page};
+    const passages=ObservatoryQuestions.scopeRows(ObservatoryQuestions.catalog(data,climateGuest),context);
+    const exact=passages.filter(r=>r.label===anchor.section || r.subject===anchor.section);
+    const matches=exact.length?exact:passages.filter(r=>anchor.quote && r.text.includes(anchor.quote));
+    if(matches.length){
+      if(matches.every(r=>r.subject===matches[0].subject))context.subject=matches[0].subject;
+      if(matches.every(r=>r.label===matches[0].label))context.label=matches[0].label;
+    }
+    ObservatoryQuestions.askWorkspace(data,climateGuest,location.hash,context,draft);
+  };
+  ModelAnnotations.bind({main:scope,doc,askQuestion,route:page,title,edition:(edition||data.generatedAt).slice(0,100),pick:ref==="discuss",owner:!climateGuest});
 }
 function route() {
   IterationTimeline.unmount();

@@ -197,12 +197,12 @@ const ObservatoryQuestions = (() => {
     const seen=new Set();
     return ranked.filter(r=>{if(seen.has(r.row.text))return false;seen.add(r.row.text);return true;}).slice(0,4).map(r=>r.row);
   }
-  function open(rows,options,initialScope,examples,onGo,access){
+  function open(rows,options,initialScope,examples,onGo,access,draft=""){
     close();
     const dlg=node("dialog");dialog=dlg;dlg.className="observatory-question-dialog";dlg.setAttribute("aria-label","Ask a question");
     const heading=node("div");heading.className="question-head";
     const x=node("button","Close");x.type="button";x.onclick=close;heading.append(node("h2","Ask a question"),x);
-    const input=node("input");input.type="search";input.maxLength=400;input.required=true;input.placeholder="Ask a question…";input.id="observatory-question-input";
+    const input=node("input");input.type="search";input.maxLength=400;input.value=String(draft).slice(0,400);input.required=true;input.placeholder="Ask a question…";input.id="observatory-question-input";
     const label=node("label","Your question");label.htmlFor=input.id;
     const scopeBox=node("div");scopeBox.className="question-scope";
     const select=node("select");select.id="observatory-question-scope";
@@ -292,7 +292,7 @@ const ObservatoryQuestions = (() => {
     dlg.append(heading,cost,form,prompts,notice,answer);document.body.append(dlg);
     dlg.onclose=()=>{generation++;dlg.remove();if(dialog===dlg)dialog=null;};dlg.showModal();input.focus();
   }
-  function askWorkspace(snapshot,guest,route,explicitScope){
+  function askWorkspace(snapshot,guest,route,explicitScope,draft){
     const access={
       revision:r=>workspaceRevision(snapshot,r),
       send:async packet=>{
@@ -334,7 +334,7 @@ const ObservatoryQuestions = (() => {
       if(o.context.route.startsWith("#climatecheck/"))return ["What has been validated?","What are the limitations?"];
       return ["What does this cover?"];
     };
-    open(catalog(snapshot,guest),options,initial,examples,null,access);
+    open(catalog(snapshot,guest),options,initial,examples,null,access,draft);
   }
   function askDocument(title,blocks,climate=false,overview=null,access=null,sectionBlockId=null){
     const rows=articleRows(title,blocks,climate,overview);

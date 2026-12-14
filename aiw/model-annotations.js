@@ -15,7 +15,7 @@ const ModelAnnotations = (() => {
     return node;
   }
   const compact=s=>(s||"").replace(/\s+/g," ").trim();
-  function bind({main,doc,route,edition,title,pick=false,owner=false}) {
+  function bind({main,doc,route,edition,title,pick=false,owner=false,askQuestion}) {
     dispose();
     if(!doc?.discussionUrl)return;
     const url=new URL(doc.discussionUrl);
@@ -127,6 +127,10 @@ const ModelAnnotations = (() => {
       const anchor=reply?.block.anchor || chosen;
       if(anchor){
         context.append(el("h3",anchor.section));
+        if(askQuestion){
+          const ask=button("Ask a question about this section",()=>askQuestion(anchor,note.value));
+          context.append(ask,el("small","Search without tokens or request an AI answer for Max to approve."));
+        }
         if(anchor.detail)context.append(el("p",anchor.detail));
         if(anchor.quote)context.append(el("blockquote",anchor.quote));
         if(reply)context.append(el("p","Replying to "+reply.comment.name));
