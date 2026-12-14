@@ -26,7 +26,9 @@ window.TaskInbox = (() => {
   }
 
   function isOwnerTask(q) {
-    return Boolean(q.downloadRequest || label(q.text, "Task for Max") || /(?:^|\n)\s*(?:\d+\.\s*)*(?:Request access from|Supply the signed|Upload your|Sign the|Contact the editor)\b/i.test(q.text));
+    const action = label(q.text, "Task for Max");
+    if (/^(?:please )?(?:choose|select|decide|pick|recommend|reply (?:with|yes|no))\b/i.test(action)) return false;
+    return Boolean(q.downloadRequest || action || /(?:^|\n)\s*(?:\d+\.\s*)*(?:Request access from|Supply the signed|Upload your|Sign the|Contact the editor)\b/i.test(q.text));
   }
 
   function ledgerTask(project, q, href) {
