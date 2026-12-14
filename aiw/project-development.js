@@ -7,8 +7,11 @@ const ProjectDevelopment = (() => {
     unverified:"Evidence unavailable", open:"No completion recorded"};
   const label = value => labels[value] || String(value || "").replaceAll("_"," ");
   function workflowLink(model) { return "#model-workflow/"+encodeURIComponent(model); }
+  function setupModels(data) {
+    return Object.values(data?.modelDevelopmentWorkflow?.models || {}).filter(m=>m.enrollment==="Confirmed intake" && !data.projects.some(p=>p.group==="climatecheck"&&p.id===m.id));
+  }
   function directory(data) {
-    const rows=Object.values(data.modelDevelopmentWorkflow?.models || {}).filter(m=>m.enrollment==="Confirmed intake" && !data.projects.some(p=>p.group==="climatecheck"&&p.id===m.id));
+    const rows=setupModels(data);
     if(!rows.length)return "";
     return '<section class="panel flow"><h2>Models in development setup</h2>'+rows.map(m=>
       '<p><a href="'+workflowLink(m.id)+'">'+esc(m.name)+'</a> · '+esc(m.tracker)+'<br><small>'+esc(m.steps["3"]?.status==="complete"?"Methodology draft verified":label(m.intakeStatus))+'</small></p>').join("")+'</section>';
@@ -111,5 +114,5 @@ const ProjectDevelopment = (() => {
     refresh.onclick=()=>load(!workspaces.length);
     await load(true);
   }
-  return {directory,workflow,knowledge,bindKnowledge,intake,bindIntake};
+  return {setupModels,directory,workflow,knowledge,bindKnowledge,intake,bindIntake};
 })();

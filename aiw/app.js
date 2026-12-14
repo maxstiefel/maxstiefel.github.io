@@ -151,7 +151,8 @@ function hero(label, title, sub) {
 }
 function portfolioCard(g) {
   let ps = rows(g),
-    n = ps.length,
+    setup = g==="climatecheck" ? ProjectDevelopment.setupModels(data).length : 0,
+    n = ps.length + setup,
     q = ps.reduce((v, p) => v + questions(p).length, 0);
   return (
     '<a class="card portfolio-card" href="' +
@@ -165,7 +166,7 @@ function portfolioCard(g) {
       data
         ? g === "academic"
           ? ps.reduce((v, p) => v + p.papers.length, 0) + " articles"
-          : n + " models"
+          : n + " models" + (setup ? " · "+setup+" in setup" : "")
         : "Private portfolio",
       "neutral",
     ) +
@@ -188,7 +189,7 @@ function lockline() {
 function metrics() {
   const ps = records(),
     items = [
-      [rows("climatecheck").length, "ClimateCheck models"],
+      [rows("climatecheck").length+ProjectDevelopment.setupModels(data).length, "ClimateCheck models"],
       [rows("academic").length, "Academic projects"],
       [ps.reduce((n, p) => n + p.papers.length, 0), "Articles tracked"],
       [allQuestions().length, "Open questions"],
