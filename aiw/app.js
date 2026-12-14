@@ -272,13 +272,16 @@ function connections() {
       s.studioRead
         ? s.studioObservedAt
           ? "Controller reported " + time(s.studioObservedAt)
-          : "Model reports read over the home share"
+          : "Model reports read from the Studio"
         : "Showing the last available model reports",
     ) +
     cell(
-      "Shared SSD",
-      s.ssdReachable ? "Verified at snapshot time" : "Awaiting reconnection",
+      "PROJECT_DATA from the laptop",
+      s.ssdReachable ? "Studio share verified at snapshot time" :
+        s.studioDiskVerifiedOverSsh ? "Share unavailable · Studio verified its physical SSD over SSH" :
+        "Share unavailable · physical SSD status unverified",
     ) +
+    (s.modelReceiptsCheckedAt ? cell("Model run receipts", "All models checked " + time(s.modelReceiptsCheckedAt)) : "") +
     cell(
       "Studio decision receiver",
       s.receiverSeenAt
@@ -858,7 +861,7 @@ function route() {
     : g === "restart" ? '<section id="restart-controls"></section>'
     : g === "compute" ? '<section id="compute-usage"></section>'
     : g === "maintenance" ? AIMaintenance.panel()
-    : g === "tasks" ? TaskInbox.render({projects: records(), questions, reviewDocuments: data.reviewDocuments, reviewActivity: data.reviewActivity, group: id, href})
+    : g === "tasks" ? TaskInbox.render({projects: records(), questions, reviewDocuments: data.reviewDocuments, reviewActivity: data.reviewActivity, systems: data.systems, group: id, href})
     : g === "previews" ? AudiencePreviews.panel(data)
     : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{},records()):lockline())
     : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"
