@@ -639,6 +639,12 @@ function turnAllocationPanel(allocation, projects = []) {
 function includedBenefitsPanel(benefits) {
   if (!benefits?.length) return '';
   const money = n => new Intl.NumberFormat('en-US', {style:'currency',currency:'USD',maximumFractionDigits:2}).format(n);
+  const providerPages = {
+    'claude-duet-weekly': ['Open Claude Duet', 'https://claude.ai/duet'],
+    'claude-ultra-api': ['Open Claude billing', 'https://claude.ai/settings/billing'],
+    'openai-personal-api': ['Open ChatGPT billing', 'https://chatgpt.com/settings/billing'],
+    'openai-academic-api': ['Check OpenAI eligibility', 'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions'],
+  };
   const body = benefits.map(b => {
     const expired = [b.resetAt,b.expiresAt].some(end => end && Date.parse(end) <= Date.now());
     let balance = "Grant balance unverified";
@@ -655,8 +661,10 @@ function includedBenefitsPanel(benefits) {
     if (b.observedAt) scope.push("Checked " + time(b.observedAt) + ".");
     const access = b.routeStatus === 'native_only' ? 'Provider app only' :
       b.routeStatus === 'unverified' ? 'Awaiting free-only billing verification' : '';
+    const providerPage = Object.hasOwn(providerPages, b.id) && providerPages[b.id];
+    const link = providerPage ? '<br><a href="' + providerPage[1] + '" target="_blank" rel="noopener noreferrer">' + providerPage[0] + '</a>' : '';
     return '<tr><th>' + esc(b.name) + '</th><td>' + esc(balance) + '<small>' + esc(scope.join(" ")) +
-      '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + '</td></tr>';
+      '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + link + '</td></tr>';
   }).join("");
   return '<section class="panel flow"><h2>Included and promotional credits</h2><div class="tablewrap"><table class="evidence-table"><thead><tr><th>Benefit</th><th>Balance</th><th>Where it can be used</th></tr></thead><tbody>' +
     body + '</tbody></table></div></section>';
