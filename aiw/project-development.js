@@ -38,10 +38,11 @@ const ProjectDevelopment = (() => {
     return heading("Workspace","Shared research","Find work from another paper or model before starting an analysis. Each record identifies the originating project and the evidence to check.")+
       (shared.stale?'<p class="warnings">The Studio share is unavailable. Showing the last saved catalog.</p>':'')+
       '<section class="panel flow"><div class="dev-filters"><label>Search the catalog<input id="dev-search" type="search" placeholder="Try fire weather, calibration, or boundaries"></label><label>Type<select id="dev-kind"><option value="">All records</option>'+
-      ['method','code','dataset','finding','request','reply','use'].map(k=>'<option>'+k+'</option>').join("")+'</select></label></div><p id="dev-count" role="status"></p><div id="dev-results"></div></section>';
+      ['method','code','dataset','finding','request','reply','use'].map(k=>'<option>'+k+'</option>').join("")+'</select></label></div><button type="button" id="dev-knowledge-refresh">Refresh catalog</button><p id="dev-count" role="status"></p><div id="dev-results"></div></section>';
   }
-  function bindKnowledge(data) {
-    const items=data.sharedResearch?.items||[], search=document.querySelector("#dev-search"), select=document.querySelector("#dev-kind");
+  function bindKnowledge(data, command) {
+    let items=data.sharedResearch?.items||[];
+    const search=document.querySelector("#dev-search"), select=document.querySelector("#dev-kind");
     const changed=()=>{
       const terms=search.value.toLowerCase().split(/\s+/).filter(Boolean);
       const matches=items.filter(r=>(!select.value||r.kind===select.value)&&terms.every(t=>[r.origin,r.title,r.summary,...(r.tags||[])].join(" ").toLowerCase().includes(t)));
@@ -50,6 +51,16 @@ const ProjectDevelopment = (() => {
         (r.recipient?'<p>To '+esc(r.recipient)+'</p>':'')+'<details><summary>Evidence and related work</summary>'+
         (r.reference?'<p><code>'+esc(r.reference)+'</code></p>':'')+(r.attachment?'<p>Shared file · <code>'+esc(r.attachment)+'</code></p>':'')+
         [items.find(x=>x.id===r.parent),...items.filter(x=>x.parent===r.id)].filter(Boolean).map(x=>'<p>'+esc(x.origin)+' · '+esc(x.title)+'</p>').join("")+'</details></article>').join("") || '<p class="empty">No matching records.</p>';
+    };
+    const refresh=document.querySelector("#dev-knowledge-refresh");
+    refresh.onclick=async()=>{
+      refresh.disabled=true;
+      try{
+        const snapshot=await command({action:"knowledge.list"});
+        if(!refresh.isConnected)return;
+        items=snapshot.items;data.sharedResearch=snapshot;changed();
+      }catch(e){if(refresh.isConnected)document.querySelector("#dev-count").textContent=e.message;}
+      finally{refresh.disabled=false;}
     };
     search.oninput=changed;select.onchange=changed;changed();
   }

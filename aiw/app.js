@@ -971,7 +971,7 @@ function route() {
     inboxRows();
   }
   if(g==="project-intake")ProjectDevelopment.bindIntake(data,id,tab,ObservatoryOwnerCommand);
-  if(g==="shared-research")ProjectDevelopment.bindKnowledge(data);
+  if(g==="shared-research")ProjectDevelopment.bindKnowledge(data,ObservatoryOwnerCommand);
   const workflowSelect=document.querySelector("#workflow-select");
   if(workflowSelect)workflowSelect.onchange=()=>{location.hash="#model-workflow/"+encodeURIComponent(workflowSelect.value);};
   wireModelDirectory();
