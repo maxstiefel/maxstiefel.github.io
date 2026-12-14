@@ -652,6 +652,8 @@ function includedBenefitsPanel(benefits) {
     else if (b.eligibility === "verified" && b.currency === "USD" && Number.isFinite(b.remaining)) {
       balance = money(b.remaining) + " at last check";
       if (Number.isFinite(b.amount)) balance += " of " + money(b.amount);
+    } else if (b.eligibility === "verified" && b.unit === 'reset' && Number.isInteger(b.remaining) && b.remaining >= 0) {
+      balance = b.remaining + (b.remaining === 1 ? ' reset' : ' resets') + ' at last check';
     }
     const scope = [];
     if (!expired && b.eligibility === "verified" && Number.isFinite(b.remaining24h)) scope.push(money(b.remaining24h) + " available in the 24-hour window at last check.");
@@ -663,8 +665,10 @@ function includedBenefitsPanel(benefits) {
       b.routeStatus === 'unverified' ? 'Awaiting free-only billing verification' : '';
     const providerPage = Object.hasOwn(providerPages, b.id) && providerPages[b.id];
     const link = providerPage ? '<br><a href="' + providerPage[1] + '" target="_blank" rel="noopener noreferrer">' + providerPage[0] + '</a>' : '';
+    const task = b.preparedTask ? '<details><summary>Read the prepared task</summary><p class="meta">Sign in to Duet first. Reserve the project’s AIW turn before submitting this task.</p>' +
+      b.preparedTask.split(/\n\s*\n/).map(p => '<p>' + esc(p) + '</p>').join('') + '</details>' : '';
     return '<tr><th>' + esc(b.name) + '</th><td>' + esc(balance) + '<small>' + esc(scope.join(" ")) +
-      '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + link + '</td></tr>';
+      '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + link + task + '</td></tr>';
   }).join("");
   return '<section class="panel flow"><h2>Included and promotional credits</h2><div class="tablewrap"><table class="evidence-table"><thead><tr><th>Benefit</th><th>Balance</th><th>Where it can be used</th></tr></thead><tbody>' +
     body + '</tbody></table></div></section>';
