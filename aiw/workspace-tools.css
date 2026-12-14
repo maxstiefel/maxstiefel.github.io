@@ -48,3 +48,21 @@
 .task-unlock strong {margin-right:.3rem}
 .task-group .button,.task-group button {flex:none}
 @media(max-width:700px){.task-group .panel {align-items:start;flex-direction:column;gap:.65rem}}
+
+.dev-steps {display:grid;gap:.55rem;margin-top:1.2rem}
+.dev-steps details.panel {padding:.85rem 1rem;margin:0}
+.dev-steps summary {cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:1rem}
+.dev-steps summary span {color:var(--muted,#526761);font-size:.85rem;text-align:right}
+.dev-steps summary strong::before {content:"▸";margin-right:.65rem;color:#31745d}
+.dev-steps details[open] summary strong::before {content:"▾"}
+.dev-steps details .flow {padding-top:.75rem}
+.dev-filters {display:flex;flex-wrap:wrap;gap:1rem}
+.dev-filters label {flex:1;min-width:min(13rem,100%)}
+.dev-form form,.dev-form label,.dev-filters label {display:grid;gap:.35rem}
+.dev-form form {gap:1rem}
+.dev-form button {justify-self:start}
+.dev-form input,.dev-form select,.dev-form textarea,.dev-filters input,.dev-filters select {font:inherit;padding:.6rem;border:1px solid #abbeb4;border-radius:5px;width:100%;box-sizing:border-box}
+.dev-item {padding:1rem 0;border-top:1px solid #cddbd3}
+.dev-item h3 {margin:.3rem 0}
+.dev-item p {margin:.45rem 0}
+.dev-item code,.dev-steps code,.panel.flow>code {overflow-wrap:anywhere}

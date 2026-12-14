@@ -3,6 +3,9 @@ const $ = (s, root = document) => root.querySelector(s);
 const main = $("#main");
 const titles = {
   overview: "Overview",
+  "shared-research": "Shared research",
+  "model-workflow": "Modeling workflow",
+  "project-intake": "Project intake",
   cv: "Academic CV",
   compute: "Compute usage",
   restart: "Restart readiness",
@@ -25,6 +28,9 @@ const descriptions = {
   academic: "Article development, research findings, and manuscript abstracts.",
 };
 const shapes = {
+  "shared-research": '<circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/>',
+  "model-workflow": '<path d="M4 4h5v5H4zm11 5h5v5h-5zM4 16h5v5H4zM9 6h3v5h3m2 3v4H9"/>',
+  "project-intake": '<path d="M5 3h9l5 5v13H5zM14 3v5h5m-11 7h8m-4-4v8"/>',
   tasks: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zm-1 9 2 2 5-5m-6 8h6"/>',
   "token-requests": '<path d="M3 5h14v10H9l-4 4v-4H3z"/><circle cx="17" cy="15" r="4"/><path d="M17 13v4"/>',
   maintenance: '<path d="M20 4a5 5 0 0 1-6 7L7 19a2 2 0 0 1-3-3l8-7a5 5 0 0 1 6-6l-3 3 2 2z"/>',
@@ -402,7 +408,7 @@ function groupView(g, tab) {
   let h = heading("Portfolio", titles[g], descriptions[g]);
   if (!data) return h + lockline();
   h += tabs(opts, tab, [g, "all"]);
-  if (isCC && tab === "projects") return h+modelDirectory(ps);
+  if (isCC && tab === "projects") return h+modelDirectory(ps)+ProjectDevelopment.directory(data);
   if (tab === "projects") return h + (isCC ? '<p><a href="#products">Compare served products and development versions</a> · <a href="#methods">Read the methods document</a></p>' : "") + grid(ps);
   return (
     h +
@@ -549,6 +555,7 @@ function projectView(p, tab, ref) {
       ...(cc
         ? [
             ["guide", "Model guide"],
+            ["workflow", "Modeling workflow"],
             ["validation", "Validation"],
             ["timing", "Processing time"],
           ]
@@ -578,7 +585,8 @@ function projectView(p, tab, ref) {
     "</select>" +
     heading(titles[p.group], p.name, date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
-  if (tab === "messages") return h + ProjectMessages.panel(p);
+  if (tab === "workflow") return h + ProjectDevelopment.workflow(data,p.id);
+  if (tab === "messages") return h + ProjectMessages.panel(p) + '<p><a href="#project-intake/'+encodeURIComponent(p.id)+'">Prepare a project prompt</a></p>';
   if (tab === "reviewers") return h + ReviewerOwner.panel(data.reviewDocuments||[],p.group,p.id);
   if (tab === "guide") {
     return h+guideBriefLinks(p)+modelGuide(p);
@@ -901,7 +909,10 @@ function route() {
   if (!Object.hasOwn(titles, g)) g = "overview";
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
-    g === "token-requests" ? '<section id="token-requests"></section>'
+    g === "project-intake" ? ProjectDevelopment.intake()
+    : g === "shared-research" ? ProjectDevelopment.knowledge(data)
+    : g === "model-workflow" ? ProjectDevelopment.workflow(data,id)
+    : g === "token-requests" ? '<section id="token-requests"></section>'
     : g === "restart" ? '<section id="restart-controls"></section>'
     : g === "compute" ? '<section id="compute-usage"></section>'
     : g === "maintenance" ? AIMaintenance.panel()
@@ -959,6 +970,10 @@ function route() {
     };
     inboxRows();
   }
+  if(g==="project-intake")ProjectDevelopment.bindIntake(data,id,tab,ObservatoryOwnerCommand);
+  if(g==="shared-research")ProjectDevelopment.bindKnowledge(data);
+  const workflowSelect=document.querySelector("#workflow-select");
+  if(workflowSelect)workflowSelect.onchange=()=>{location.hash="#model-workflow/"+encodeURIComponent(workflowSelect.value);};
   wireModelDirectory();
   if(g==="usage")SubscriptionThrottle.mount($("#subscription-throttle"),ObservatoryOwnerCommand);
   if(g==="token-requests")TokenRequests.mount($("#token-requests"),ObservatoryOwnerCommand);
