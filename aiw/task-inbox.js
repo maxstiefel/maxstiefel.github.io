@@ -25,6 +25,10 @@ window.TaskInbox = (() => {
     return mentioned.length === 1 ? mentioned[0] : undefined;
   }
 
+  function isOwnerTask(q) {
+    return Boolean(q.downloadRequest || label(q.text, "Task for Max") || /(?:^|\n)\s*(?:\d+\.\s*)*(?:Request access from|Supply the signed|Upload your|Sign the|Contact the editor)\b/i.test(q.text));
+  }
+
   function ledgerTask(project, q, href) {
     const action = label(q.text, "Task for Max");
     const decision = label(q.text, "Decision");
@@ -35,7 +39,7 @@ window.TaskInbox = (() => {
       .filter(step => manualRequest.test(step));
     const request = decision || question || stem || q.id;
     const title = action || (manualRequest.test(request) ? request : steps[0] || request);
-    const manual = Boolean(action || q.downloadRequest || manualRequest.test(request) || steps.length);
+    const manual = isOwnerTask(q);
     const paper = paperFor(project, q);
     return {
       key: JSON.stringify([project.group, project.id, q.id, q.revision]),
@@ -56,7 +60,7 @@ window.TaskInbox = (() => {
     const items = new Map();
     const add = item => items.set(item.key, item);
     for (const project of projects) {
-      for (const q of questions(project)) add(ledgerTask(project, q, href));
+      for (const q of questions(project)) if (isOwnerTask(q)) add(ledgerTask(project, q, href));
     }
     for (const doc of reviewDocuments) {
       const pending = reviewActivity[doc.id]?.pending;
@@ -82,7 +86,7 @@ window.TaskInbox = (() => {
     const tabs = [["", "Both AIWs"], ...Object.entries(portfolios)].map(([id, name]) =>
       '<a href="' + esc(options.href("tasks", id)) + '"' + (id === group ? ' class="active" aria-current="page"' : "") +
       '>' + esc(name) + ' <span>' + items.filter(task => !id || task.group === id).length + '</span></a>');
-    const sections = [["action", "Actions for you"], ["decision", "Decisions to make"], ["review", "Returned feedback"]];
+    const sections = [["action", "Actions for you"], ["review", "Returned feedback"]];
     const content = sections.map(([kind, name]) => {
       const tasks = visible.filter(task => task.kind === kind);
       if (!tasks.length) return "";
@@ -105,8 +109,8 @@ window.TaskInbox = (() => {
         ' at the last refresh.</p>' : "") +
       (content || '<p class="empty">' + (unread.length || cached || !scoped.length ? "No open tasks in the available records." :
         "Across " + scoped.length + (scoped.length === 1 ? " project" : " projects") +
-        ", there are no unanswered requests or returned review suggestions awaiting you.") + '</p>') + '</div>';
+        ", there are no personal tasks or returned review suggestions awaiting you.") + '</p>') + '</div>';
   }
 
-  return {collect, render};
+  return {collect, render, isOwnerTask};
 })();

@@ -94,7 +94,7 @@ function questions(p) {
   });
 }
 const allQuestions = () =>
-  records().flatMap((p) => questions(p).map((q) => ({ p, q })));
+  records().flatMap((p) => questions(p).filter(q => !TaskInbox.isOwnerTask(q)).map((q) => ({ p, q })));
 const date = (s) => {
   if (!s) return "Date unavailable";
   const d = new Date(s.length === 10 ? s + "T12:00:00Z" : s);
