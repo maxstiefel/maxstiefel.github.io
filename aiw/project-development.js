@@ -2,7 +2,7 @@
 const ProjectDevelopment = (() => {
   const labels = {awaiting_confirmation:"Awaiting your confirmation", confirmed:"Confirmed for setup",
     awaiting_native_enrollment:"Awaiting native enrollment", delivered:"Delivered to the project",
-    waiting:"Waiting to retry", blocked:"Requires investigation", complete:"Verified complete",
+    waiting:"Waiting to retry", queued:"Queued", blocked:"Requires investigation", complete:"Verified complete",
     in_progress:"In progress", not_applicable:"Not applicable", artifact:"Evidence available",
     unverified:"Evidence unavailable", open:"No completion recorded"};
   const label = value => labels[value] || String(value || "").replaceAll("_"," ");
