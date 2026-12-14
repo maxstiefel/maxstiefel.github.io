@@ -644,6 +644,7 @@ function includedBenefitsPanel(benefits) {
     'claude-ultra-api': ['Open Claude billing', 'https://claude.ai/settings/billing'],
     'openai-personal-api': ['Open ChatGPT billing', 'https://chatgpt.com/settings/billing'],
     'openai-academic-api': ['Check OpenAI eligibility', 'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions'],
+    'openai-personal-banked-reset': ['How to use a banked reset', 'https://help.openai.com/en/articles/20001498-how-resets-work-in-codex'],
   };
   const body = benefits.map(b => {
     const expired = [b.resetAt,b.expiresAt].some(end => end && Date.parse(end) <= Date.now());
@@ -665,7 +666,7 @@ function includedBenefitsPanel(benefits) {
       b.routeStatus === 'unverified' ? 'Awaiting free-only billing verification' : '';
     const providerPage = Object.hasOwn(providerPages, b.id) && providerPages[b.id];
     const link = providerPage ? '<br><a href="' + providerPage[1] + '" target="_blank" rel="noopener noreferrer">' + providerPage[0] + '</a>' : '';
-    const task = b.preparedTask ? '<details><summary>Read the prepared task</summary><p class="meta">Sign in to Duet first. Reserve the project’s AIW turn before submitting this task.</p>' +
+    const task = b.preparedTask ? '<details><summary>Read the prepared task</summary><p class="meta">Sign in to Duet first. Submit this task through the project’s reserved AIW turn.</p>' +
       b.preparedTask.split(/\n\s*\n/).map(p => '<p>' + esc(p) + '</p>').join('') + '</details>' : '';
     return '<tr><th>' + esc(b.name) + '</th><td>' + esc(balance) + '<small>' + esc(scope.join(" ")) +
       '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + link + task + '</td></tr>';
