@@ -153,8 +153,8 @@ function hero(label, title, sub) {
 }
 function portfolioCard(g) {
   let ps = rows(g),
-    setup = g==="climatecheck" ? ProjectDevelopment.setupModels(data).length : 0,
-    n = ps.length + setup,
+    setup = g==="climatecheck" ? ps.filter(p=>p.setup).length : 0,
+    n = ps.length,
     q = ps.reduce((v, p) => v + questions(p).length, 0);
   return (
     '<a class="card portfolio-card" href="' +
@@ -191,7 +191,7 @@ function lockline() {
 function metrics() {
   const ps = records(),
     items = [
-      [rows("climatecheck").length+ProjectDevelopment.setupModels(data).length, "ClimateCheck models"],
+      [rows("climatecheck").length, "ClimateCheck models"],
       [rows("academic").length, "Academic projects"],
       [ps.reduce((n, p) => n + p.papers.length, 0), "Articles tracked"],
       [allQuestions().length, "Open questions"],
@@ -587,8 +587,16 @@ function projectView(p, tab, ref) {
       )
       .join("") +
     "</select>" +
-    heading(titles[p.group], p.name, date(p.updatedAt) + " · " + p.status) +
+    heading(titles[p.group], p.name, p.setup?p.phase:date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
+  if (p.setup && ["progress","guide","validation","timing"].includes(tab)) {
+    if(tab==="timing")return h+'<p class="panel">No verified global processing times for this version yet.</p>';
+    const events=data.iterationTimeline?.projects.find(r=>r.group===p.group && r.id===p.id)?.events||[];
+    const stage=data.modelDevelopmentWorkflow?.models[p.id]?.steps?.["4a"];
+    return h+setupScope(p)+(tab==="progress"?'<section class="panel flow"><h2>Research progress</h2><p>'+esc(stage?.note||"Awaiting the next project check.")+'</p>'+
+      '<a href="'+href("model-workflow",p.id)+'">Open workflow</a><h3>This week</h3>'+
+      ([...events].reverse().map(e=>'<p><strong>'+esc(e.title)+'</strong> · '+esc(time(e.at))+'</p><p>'+esc(e.detail)+'</p>').join("")||'<p>No activity recorded yet.</p>')+'</section>':"");
+  }
   if (tab === "workflow") return h + ProjectDevelopment.workflow(data,cc?p.id:p.id+"/"+p.papers[0]?.id,p.group);
   if (tab === "messages") return h + ProjectMessages.panel(p) + '<p><a href="#project-intake/'+encodeURIComponent(p.id)+'">Prepare a project prompt</a></p>';
   if (tab === "reviewers") return h + ReviewerOwner.panel(data.reviewDocuments||[],p.group,p.id);
@@ -1213,6 +1221,7 @@ async function readSnapshot(key) {
   if ((snapshot.audience==="climatecheck")!==climateGuest)throw Error("This key is for a different workspace.");
   if (snapshot.version !== 1 || !Array.isArray(snapshot.projects))
     throw Error("Unsupported dashboard snapshot.");
+  snapshot.projects=developmentModels(snapshot.projects,snapshot);
   return snapshot;
 }
 $("#refresh").onclick = async (e) => {

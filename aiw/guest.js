@@ -66,12 +66,12 @@ function modelStageBadge(model){
     ([parent,gate?(parent?'Program approval pending · ':'Next approval · ')+model.gate+' '+gate:'',approval].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(''));
 }
 
-function developmentModels(models) {
-  const ids = new Set(models.map(m=>m.id));
-  const setup = climateGuest ? data.setupModels || [] : ProjectDevelopment.setupModels(data);
+function developmentModels(models,snapshot=data) {
+  const ids = new Set(models.filter(m=>m.group!=="academic").map(m=>m.id));
+  const setup = climateGuest ? snapshot.setupModels || [] : ProjectDevelopment.setupModels(snapshot);
   const newModels = setup.filter(m=>!ids.has(m.id)).map(m=>{
     const baseline = m.id==="fire_weather"?"fire-weather":m.id;
-    const product = data.productCatalog?.products?.find(p=>p.id===baseline);
+    const product = snapshot.productCatalog?.products?.find(p=>p.id===baseline);
     const summary = {
       heat:"Compare local temperature and wet-bulb estimates against stations across elevations, accounting for humidity and air pressure.",
       precipitation:"Estimate extreme rainfall by duration and frequency and check predictions against gauges held out of development.",
@@ -79,11 +79,23 @@ function developmentModels(models) {
       drought:"Compare several measures of drought severity and duration across regions, seasons, and accumulation periods."
     }[m.id];
     const ready = m.methodology || m.steps?.["3"]?.status==="complete";
-    return {id:m.id,name:m.name,setup:true,baseline:product?.id,
+    return {id:m.id,name:m.name,setup:true,group:"climatecheck",papers:[],questions:[],baseline:product?.id,
       status:ready?"development":"scoping",summary:summary || product?.description || "The team is defining the input data, intended outputs, and tests for this model.",
       phase:ready?"Initial methodology drafted":"Defining scope"};
   });
-  return models.concat(newModels);
+  return models.concat(newModels).map(m=>{
+    if(!m.setup)return m;
+    const base=m.id==="fire_weather"?"fire-weather":m.id;
+    m.baseline=snapshot.productCatalog?.products?.find(p=>p.id===base)?.id;
+    m.modelGuide??={plainSummary:m.summary,limitations:["Validation results for this development version are pending."]};
+    return m;
+  });
+}
+
+function setupScope(model) {
+  return '<section class="panel flow"><h2>Scope and planned checks</h2><p>'+esc(model.summary)+'</p>'+
+      '<p>Validation results for this development version are pending.</p>'+
+      (model.baseline?'<a href="'+href("products",model.baseline)+'">View the existing product</a>':'')+'</section>';
 }
 
 function modelCard(model) {
@@ -95,7 +107,7 @@ function modelCard(model) {
       (climateGuest?"Explore scope":"Open workflow")+'</a>';
   }
   return '<article class="card" data-model-status="'+esc(state+(model.setup?"|In setup":""))+'">'+modelStageBadge(model)+
-    '<h2><a href="'+link+'">'+esc(model.name)+'</a></h2><p>'+esc(model.modelGuide?.plainSummary||model.summary)+'</p>'+action+'</article>';
+    '<h2><a href="'+(model.setup&&!climateGuest?href("climatecheck",model.id):link)+'">'+esc(model.name)+'</a></h2><p>'+esc(model.modelGuide?.plainSummary||model.summary)+'</p>'+action+'</article>';
 }
 
 function modelDirectory(models) {
@@ -190,9 +202,7 @@ function guestRoute(g,id,tab) {
     }
   } else if(model?.setup){
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.phase)+
-      '<section class="panel flow"><h2>Scope and planned checks</h2><p>'+esc(model.summary)+'</p>'+
-      '<p>Validation results for this development version are pending.</p>'+
-      (model.baseline?'<a href="'+href("products",model.baseline)+'">View the existing product</a>':'')+'</section>';
+      tabs([["guide","Model guide"],["validation","Validation"]],tab==="validation"?"validation":"guide",["climatecheck",id])+setupScope(model);
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],["validation","Validation"]],selected,["climatecheck",id])+
