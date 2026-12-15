@@ -49,13 +49,6 @@
 .task-group .button,.task-group button {flex:none}
 @media(max-width:700px){.task-group .panel {align-items:start;flex-direction:column;gap:.65rem}}
 
-.dev-steps {display:grid;gap:.55rem;margin-top:1.2rem}
-.dev-steps details.panel {padding:.85rem 1rem;margin:0}
-.dev-steps summary {cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:1rem}
-.dev-steps summary span {color:var(--muted,#526761);font-size:.85rem;text-align:right}
-.dev-steps summary strong::before {content:"▸";margin-right:.65rem;color:#31745d}
-.dev-steps details[open] summary strong::before {content:"▾"}
-.dev-steps details .flow {padding-top:.75rem}
 .dev-filters {display:flex;flex-wrap:wrap;gap:1rem}
 .dev-filters label {flex:1;min-width:min(13rem,100%)}
 .dev-form form,.dev-form label,.dev-filters label {display:grid;gap:.35rem}
@@ -65,4 +58,44 @@
 .dev-item {padding:1rem 0;border-top:1px solid #cddbd3}
 .dev-item h3 {margin:.3rem 0}
 .dev-item p {margin:.45rem 0}
-.dev-item code,.dev-steps code,.panel.flow>code {overflow-wrap:anywhere}
+.dev-item code,.panel.flow>code {overflow-wrap:anywhere}
+
+.wf {max-width:70rem;overflow-wrap:anywhere}
+.wf code {display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;margin:.25rem 0}
+.wf select,.wf textarea {font:inherit;font-size:1rem;box-sizing:border-box;width:100%;border:1px solid #b7c9c2;border-radius:6px;background:white;color:inherit;padding:.7rem}
+.wf select {appearance:none;cursor:pointer;padding-right:2.25rem;text-overflow:ellipsis;background-image:linear-gradient(45deg,transparent 50%,#176445 50%),linear-gradient(135deg,#176445 50%,transparent 50%);background-size:6px 6px;background-repeat:no-repeat;background-position:right 20px center,right 14px center}
+.wf-summary label,.wf-submit label {display:grid;gap:.5rem;font-weight:600;margin-bottom:1rem}
+.wf-summary progress {width:100%;accent-color:#177255;height:.8rem;display:block;margin:.5rem 0}
+.wf-summary details,.wf-history details {margin-top:.8rem}
+.wf summary {cursor:pointer;font-weight:600}
+.wf-summary small,.wf-history small,.wf-actions label {color:#50635e}
+.wf .wf-metrics,.wf-actions {display:flex;align-items:center;gap:.6rem 1.25rem;flex-wrap:wrap}
+.wf .wf-metrics {margin-top:.8rem}
+.wf input[type=checkbox] {width:1.15rem;height:1.15rem;accent-color:#176445;cursor:pointer;vertical-align:middle}
+.workflow-audit>div {overflow:auto}
+.workflow-audit table {width:100%;border-collapse:collapse}
+.workflow-audit th,.workflow-audit td {padding:.75rem;text-align:right;border-bottom:1px solid #e0e9e3}
+.workflow-audit :is(th,td):first-child {text-align:left;min-width:12rem}
+.wf-actions {padding-bottom:.75rem;margin:.8rem 0}
+.wf .wf-actions label {margin-right:auto;display:inline-flex;align-items:center;gap:.5rem;cursor:pointer}
+.wf .wf-actions label input {margin:0}
+.wf-step {display:grid;grid-template-columns:2.3rem minmax(0,1fr);border-top:1px solid #dae6df}
+.wf-step[hidden] {display:none}
+.wf-step>label {padding-top:.95rem}
+.wf-step summary {display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;padding:1rem 0}
+.wf-step summary strong::before {content:"▸";margin-right:.65rem;color:#31745d}
+.wf-step details[open] summary strong::before {content:"▾"}
+.wf-step summary span {flex-shrink:0;font-size:.8rem;color:#53645d;background:#f2f5f4;border-radius:.4rem;padding:.18rem .5rem}
+.wf-step summary span[data-state=complete] {color:#146446;background:#e3f5e9}
+.wf-step summary span[data-state=blocked] {color:#904316;background:#fff1dd}
+.wf-step details>div {padding:0 1rem 1.25rem}
+.wf-step h4 {margin:1rem 0 .3rem;font-size:.9rem}
+.wf-step p {margin-top:0}
+.wf-step button {margin-top:.8rem}
+.wf-submit textarea {font-weight:400}
+@media (max-width:620px){
+  .wf-step summary {flex-direction:column;gap:.35rem}
+  .wf-step details>div {padding-left:0;padding-right:0}
+  .wf-actions {gap:.6rem}
+  .wf-actions label {width:100%}
+}

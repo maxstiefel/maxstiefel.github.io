@@ -705,7 +705,7 @@ function usagePage() {
         "Subscriptions are shared across the AIWs and interactive sessions.",
     ) +
     "</p>";
-  html+='<section class="panel flow"><h2>Weekly AIW reserve</h2><p>Personal accounts start with a 75% usage ceiling. It rises to 90% as the final six hours approach. During those six hours, the weekly ceiling is 100%. Both AIWs check academic OpenAI first for new work. Its weekly allowance is available in full, subject to pacing and provider limits.</p><p>Each workflow reserves its estimated call cost before starting. Interactive use and calls in progress can change the balance before the provider reports it.</p></section>';
+  html+='<section class="panel flow"><h2>Weekly AIW reserve</h2><p>Personal accounts start with a 75% usage ceiling. It rises to 90% as the final six hours approach. During those six hours, the weekly ceiling is 100%. For ordinary new work, both AIWs check academic OpenAI first. In the final six hours, the eligible subscription with the earliest reset takes priority. An active throttle overrides this order until the selected account exhausts its weekly allowance or resets. Provider limits and the included-only rule still apply.</p><p>Each workflow reserves its estimated call cost before starting. Interactive use and calls in progress can change the balance before the provider reports it.</p></section>';
   for (const a of accounts) {
     const windows = a.windows || [];
     html +=

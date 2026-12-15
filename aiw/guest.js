@@ -23,6 +23,7 @@ const modelStages=[
 const stageLabel=value=>modelStages.find(([key])=>key===String(value).toLowerCase().replaceAll(' ','_'))?.[1] ||
   ({backlog:"Backlog",blocked:"Blocked",retired:"Retired"})[value] || value;
 const versionDescriptions={
+  "In setup":"The project has started. Its team is establishing the method and validation design.",
   "In development":"An edition is being built or assessed. Its model card gives the current checks.",
   "Served product":"The catalog identifies a served edition. Its version record describes the available checks.",
   "Documented route":"The service configuration names this route. Consult its edition for the geographic and lookup limits.",
@@ -65,16 +66,51 @@ function modelStageBadge(model){
     ([parent,gate?(parent?'Program approval pending · ':'Next approval · ')+model.gate+' '+gate:'',approval].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(''));
 }
 
+function developmentModels(models) {
+  const ids = new Set(models.map(m=>m.id));
+  const setup = climateGuest ? data.setupModels || [] : ProjectDevelopment.setupModels(data);
+  const newModels = setup.filter(m=>!ids.has(m.id)).map(m=>{
+    const baseline = m.id==="fire_weather"?"fire-weather":m.id;
+    const product = data.productCatalog?.products?.find(p=>p.id===baseline);
+    const summary = {
+      heat:"Compare local temperature and wet-bulb estimates against stations across elevations, accounting for humidity and air pressure.",
+      precipitation:"Estimate extreme rainfall by duration and frequency and check predictions against gauges held out of development.",
+      fire_weather:"Reconstruct daily fire weather from temperature, humidity, rainfall, and wind. Check local observation times and how moisture carries over between days.",
+      drought:"Compare several measures of drought severity and duration across regions, seasons, and accumulation periods."
+    }[m.id];
+    const ready = m.methodology || m.steps?.["3"]?.status==="complete";
+    return {id:m.id,name:m.name,setup:true,baseline:product?.id,
+      status:ready?"development":"scoping",summary:summary || product?.description || "The team is defining the input data, intended outputs, and tests for this model.",
+      phase:ready?"Initial methodology drafted":"Defining scope"};
+  });
+  return models.concat(newModels);
+}
+
+function modelCard(model) {
+  const state = stageLabel(model.status);
+  const link = model.setup && !climateGuest ? href("model-workflow",model.id) : href("climatecheck",model.id,"guide");
+  let action = '<a class="button" href="'+href("climatecheck",model.id,"guide","discuss")+'">Review this model</a>';
+  if (model.setup) {
+    action = '<small class="model-stage-context">'+esc(model.phase)+'</small><a class="button" href="'+link+'">'+
+      (climateGuest?"Explore scope":"Open workflow")+'</a>';
+  }
+  return '<article class="card" data-model-status="'+esc(state+(model.setup?"|In setup":""))+'">'+modelStageBadge(model)+
+    '<h2><a href="'+link+'">'+esc(model.name)+'</a></h2><p>'+esc(model.modelGuide?.plainSummary||model.summary)+'</p>'+action+'</article>';
+}
+
 function modelDirectory(models) {
+  models = developmentModels(models);
+
   const library=data?.productCatalog?.products || [];
   const stage=stageLabel;
   const labels=v=>[catalogVersionKind(v),stage(v.status)].filter(Boolean);
   const versionStatuses=p=>[...new Set((p.versions||[]).flatMap(labels))];
   const stages=[...new Set(models.map(x=>stage(x.status)).concat(library.flatMap(p=>p.versions.map(catalogVersionKind))))].sort();
+  if(models.some(m=>m.setup))stages.push("In setup");
   const details=[...new Set(library.flatMap(versionStatuses))].filter(x=>!stages.includes(x)).sort();
   const options=list=>list.map(s=>'<option>'+esc(s)+'</option>').join("");
   return modelStageGuide()+'<div class="catalog-filter model-status-filter"><label for="model-status">Filter models by status</label><select id="model-status"><option value="">All statuses</option><optgroup label="Model and product stages">'+options(stages)+'</optgroup><optgroup label="Version status">'+options(details)+'</optgroup></select> <span id="model-filter-count" class="meta" role="status"></span><p data-status-definition hidden></p></div>'+
-    '<section data-status-group><div class="section-head"><h2>Model development</h2></div><div class="project-grid">'+models.map(p=>'<article class="card" data-model-status="'+esc(stage(p.status))+'">'+modelStageBadge(p)+'<h2><a href="'+href('climatecheck',p.id,'guide')+'">'+esc(p.name)+'</a></h2><p>'+esc(p.modelGuide?.plainSummary||p.summary)+'</p><a class="button" href="'+href('climatecheck',p.id,'guide','discuss')+'">Review this model</a></article>').join("")+'</div></section><section data-status-group><div class="section-head"><h2>All ClimateCheck products</h2></div><div class="catalog-grid">'+
+    '<section data-status-group><div class="section-head"><h2>Model development</h2></div><div class="project-grid">'+models.map(modelCard).join("")+'</div></section><section data-status-group><div class="section-head"><h2>All ClimateCheck products</h2></div><div class="catalog-grid">'+
     library.map(p=>'<a class="product-tile" data-model-status="'+esc(versionStatuses(p).join("|"))+'" href="'+href("products",p.id)+'"><h3>'+esc(p.name)+'</h3><p>'+esc(p.description)+'</p><div>'+[...new Set(p.versions.map(catalogVersionKind))].map(s=>pill(s)).join(" ")+'</div></a>').join("")+'</div></section>';
 }
 function wireModelDirectory() {
@@ -135,7 +171,7 @@ async function guestFeedback(doc) {
 }
 function guestRoute(g,id,tab) {
   if(!["products","methods","climatecheck"].includes(g))g="climatecheck";
-  const model=rows("climatecheck").find(p=>p.id===id);
+  const model=developmentModels(rows("climatecheck")).find(p=>p.id===id);
   if(g==="products")main.innerHTML=productsPage(id,tab);
   else if(g==="methods"){
     main.innerHTML=heading("ClimateCheck","Methods document","Read the PDF below, or open the working document to suggest wording and comment on a passage.")+
@@ -152,6 +188,11 @@ function guestRoute(g,id,tab) {
         };
       }
     }
+  } else if(model?.setup){
+    main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.phase)+
+      '<section class="panel flow"><h2>Scope and planned checks</h2><p>'+esc(model.summary)+'</p>'+
+      '<p>Validation results for this development version are pending.</p>'+
+      (model.baseline?'<a href="'+href("products",model.baseline)+'">View the existing product</a>':'')+'</section>';
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],["validation","Validation"]],selected,["climatecheck",id])+

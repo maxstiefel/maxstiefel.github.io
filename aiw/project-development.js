@@ -6,35 +6,143 @@ const ProjectDevelopment = (() => {
     in_progress:"In progress", not_applicable:"Not applicable", artifact:"Evidence available",
     unverified:"Evidence unavailable", open:"No completion recorded"};
   const label = value => labels[value] || String(value || "").replaceAll("_"," ");
-  function workflowLink(model) { return "#model-workflow/"+encodeURIComponent(model); }
   function setupModels(data) {
-    return Object.values(data?.modelDevelopmentWorkflow?.models || {}).filter(m=>m.enrollment==="Confirmed intake" && !data.projects.some(p=>p.group==="climatecheck"&&p.id===m.id));
+    const scopes = Object.values(data?.modelDevelopmentWorkflow?.models || {});
+    return scopes.filter(m => ["Confirmed intake", "Existing model"].includes(m.enrollment)
+      && !data.projects.some(p => p.group==="climatecheck" && p.id===m.id));
   }
-  function directory(data) {
-    const rows=setupModels(data);
-    if(!rows.length)return "";
-    return '<section class="panel flow"><h2>Models in development setup</h2>'+rows.map(m=>
-      '<p><a href="'+workflowLink(m.id)+'">'+esc(m.name)+'</a> · '+esc(m.tracker)+'<br><small>'+esc(m.steps["3"]?.status==="complete"?"Methodology draft verified":label(m.intakeStatus))+'</small></p>').join("")+'</section>';
+  function stepLabel(row) {
+    if (row?.status==="not_applicable") return "Not applicable";
+    if ((row?.conditional && row?.status!=="complete") || row?.disposition==="conditional") return "Conditional";
+    if (row?.disposition==="pending") return "Pending";
+    if (row?.disposition==="waiting_author") return "Awaiting author";
+    if (row?.disposition==="partial") return "Partial";
+    if (row?.status==="blocked") return "Blocked";
+    return label(row?.status || "open");
   }
-  function workflow(data, id) {
-    const report=data.modelDevelopmentWorkflow || {}, rows=Object.values(report.models||{});
-    const model=rows.find(m=>m.id===id)||rows[0];
-    let h=heading("ClimateCheck","Modeling workflow","Follow each step of the model development guide and inspect the evidence recorded by the owning project.");
-    if(!model)return h+'<p class="empty">The Studio has not supplied a workflow snapshot yet.</p>';
-    h+='<label>Model <select id="workflow-select">'+rows.map(m=>'<option value="'+esc(m.id)+'" '+(m===model?'selected':'')+'>'+esc(m.name)+'</option>').join("")+'</select></label>';
-    const counts=Object.values(model.steps).filter(s=>s.status==="complete").length;
-    h+='<section class="panel flow"><h2>'+esc(model.name)+'</h2><p>'+esc(model.tracker)+' · '+esc(model.enrollment)+' · '+counts+' of '+report.stages.length+' steps verified complete</p><code>'+esc(model.path)+'</code>';
-    if(model.intakeDetail)h+='<p>'+esc(model.intakeDetail)+'</p>';
-    if(report.stale)h+='<p class="warnings">Showing the last verified Studio snapshot.</p>';
-    h+='</section><div class="dev-steps">';
-    for(const step of report.stages){
-      const row=model.steps[step.id]||{status:"open"};
-      h+='<details class="panel"><summary><strong>'+esc(step.id)+'. '+esc(step.name)+'</strong><span>'+esc(label(row.status))+'</span></summary><div class="flow">'+
-        (step.check?'<p>'+esc(step.check)+'</p>':'')+(row.note?'<p>'+esc(row.note)+'</p>':'')+
-        (row.evidence?'<p><b>Evidence</b><br><code>'+esc(row.evidence)+'</code></p>':'')+
-        (model.enrollment==='On hold by owner'?'':'<a href="#project-intake/'+encodeURIComponent(model.id)+'/'+encodeURIComponent(step.id)+'">Send a direction for this step</a>')+'</div></details>';
+  function workflow(data, id, group="climatecheck") {
+    const paper = group==="academic";
+    const report = (paper ? data.articleWorkflow : data.modelDevelopmentWorkflow) || {};
+    const rows = paper ? Object.values(report.papers || {}) :
+      Object.values(report.models || {}).filter(m=>["Confirmed intake","Existing model"].includes(m.enrollment));
+    const current = rows.find(m=>m.id===id) || rows[0];
+    const name = paper ? "Article workflow" : "Modeling workflow";
+    const head = heading(paper?"Academic":"ClimateCheck",name,
+      "Select any steps to revisit. The AIW will compare the new work with the current edition and keep the earlier evidence.");
+    if (!current || !report.stages?.length) return head+'<p class="empty">The workflow inventory is unavailable. Refresh the Observatory to check again.</p>';
+    const subject = group+"/"+current.id;
+    const counts = current.coverage?.counts || {};
+    const completed = counts.complete || 0;
+    const excluded = (counts.not_applicable || 0)+(counts.conditional || 0);
+    const applicable = report.stages.length-excluded;
+    const options = rows.map(r=>'<option value="'+esc(r.id)+'" '+(r===current?'selected':'')+'>'+esc(r.name)+'</option>').join("");
+    const title = paper ? "Paper" : "Model";
+    const link = paper ? "#article-workflow/" : "#model-workflow/";
+    const rollup = rows.map(r=>{
+      const c = r.coverage?.counts || {};
+      const ready = c.complete || 0;
+      const other = (c.not_applicable||0)+(c.conditional||0);
+      return '<tr><td><a href="'+link+encodeURIComponent(r.id)+'">'+esc(r.name)+'</a></td><td>'+ready+'</td><td>'+
+        (report.stages.length-ready-other)+'</td><td>'+other+'</td></tr>';
+    }).join("");
+    const summary = '<details class="panel workflow-audit"><summary>Compare all '+rows.length+(paper?' papers':' models')+'</summary>'+
+      '<div><table><thead><tr><th>'+title+'</th><th>Verified</th><th>Open</th><th>Conditional or inapplicable</th></tr></thead><tbody>'+
+      rollup+'</tbody></table></div></details>';
+    const steps = report.stages.map(step=>{
+      const row = current.steps[step.id] || {};
+      const text = stepLabel(row);
+      const isOpen = !["complete","not_applicable"].includes(row.status) && !row.conditional && row.disposition!=="conditional";
+      const refs = row.references?.length ? row.references : [row.evidence].filter(Boolean);
+      const name = step.id+". "+step.name;
+      return '<div class="wf-step" data-open="'+isOpen+'"><label><input type="checkbox" name="step" value="'+esc(step.id)+
+        '" aria-label="Select '+esc(name)+'"></label><details><summary><strong>'+esc(name)+'</strong><span data-state="'+
+        esc(row.status || 'open')+'">'+esc(text)+'</span></summary><div>'+
+        (step.check?'<h4>Completion check</h4><p>'+esc(step.check)+'</p>':'')+
+        (row.note?'<h4>Current assessment</h4><p>'+esc(row.note)+'</p>':'')+
+        (refs.length?'<h4>Supporting files</h4>'+refs.map(ref=>'<code>'+esc(ref)+'</code>').join(""):'')+
+        (step.template?'<h4>Prompt file</h4><code>'+esc(step.template)+'</code>':'')+
+        '<button type="button" data-again="'+esc(step.id)+'">New pass on this step</button></div></details></div>';
+    }).join("");
+    const history = (data.workflowPasses||[]).filter(r=>r.subject===subject);
+    const scope = (paper ? current.project : current.tracker) || "";
+    return head+'<div class="wf" data-subject="'+esc(subject)+'"><div class="panel wf-summary">'+
+      '<label>'+title+'<select id="workflow-select">'+options+'</select></label><h2>'+esc(current.name)+'</h2>'+
+      '<div class="wf-metrics"><b>'+completed+' of '+applicable+' verified</b><span>'+(applicable-completed)+' open</span><span>'+excluded+' conditional or inapplicable</span></div>'+
+      '<progress value="'+completed+'" max="'+Math.max(1,applicable)+'"></progress>'+
+      '<small>'+esc(scope)+' · '+esc(time(report.checkedAt))+'</small>'+
+      (report.stale?'<p class="warnings">Showing the last saved inventory.</p>':'')+
+      '<details><summary>Workspace and guide</summary><code>'+esc(current.path)+'</code><code>'+esc(report.guide)+'</code>'+
+      (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+'</details></div>'+summary+
+      '<section class="panel wf-history"><h2>Pass history</h2><div id="wf-history">'+passHistory(history)+'</div></section>'+
+      '<form id="wf-form"><div class="panel wf-picker"><h2>Workflow steps</h2><div class="wf-actions">'+
+      '<label><input type="checkbox" id="wf-open"> Show only open steps</label><button type="button" id="wf-clear">Clear selection</button>'+
+      '<button type="button" id="wf-review" disabled>Review selection</button></div>'+steps+'</div>'+
+      '<section class="panel wf-submit" id="wf-submit"><h2>New pass</h2><p id="wf-selection">Choose one or more steps above.</p>'+
+      '<label>What should improve? (optional)<textarea name="focus" rows="3" maxlength="1400" placeholder="For example, check whether the evaluation uses independent observations."></textarea></label>'+
+      '<p>Queued work uses this project’s usual subscription and review rules. Steps requiring approval stop at that decision.</p>'+
+      '<button class="primary" type="submit" disabled>Queue new pass</button><p role="status" id="wf-notice"></p></section></form></div>';
+  }
+  function passHistory(records) {
+    return records.map(r=>{
+      const result = r.result;
+      const status = result?.outcome || (r.status==="delivered" ? "Delivered · awaiting outcome" : r.status==="confirmed"?"Queued":label(r.status));
+      const research = Object.entries(r.research||{}).map(([sid,value])=>
+        '<p>Research '+esc(sid)+' · '+esc(label(value.status))+' '+esc(value.reason||"")+'</p>').join("");
+      return '<details><summary>'+esc(r.mode==="audit"?"Coverage review":"Steps "+r.steps.join(", "))+
+        ' · '+esc(status)+'</summary><small>'+esc(time(r.createdAt))+'</small><p>'+esc(r.focus||r.detail)+'</p>'+research+
+        (result?'<p>'+esc(result.summary)+'</p><p>'+esc(result.limitation)+'</p><p>'+esc(result.next)+'</p><code>'+esc(result.reference)+'</code>':'')+
+        (r.lessons?.length?'<h4>Earlier work included in this prompt</h4>'+r.lessons.map(l=>'<p>'+esc(l.origin)+' · '+esc(l.text)+'</p>').join(""):'')+
+        '</details>';
+    }).join("") || '<p>No passes requested yet.</p>';
+  }
+  function bindWorkflow(data, command) {
+    const form = document.querySelector("#wf-form");
+    if (!form) return;
+    const subject = form.closest(".wf").dataset.subject;
+    const route = subject.startsWith("academic/")?"#article-workflow/":"#model-workflow/";
+    document.querySelector("#workflow-select").onchange=e=>{location.hash=route+encodeURIComponent(e.target.value);};
+    const boxes = [...form.querySelectorAll('[name=step]')];
+    const selected = ()=>boxes.filter(b=>b.checked).map(b=>b.value);
+    const action = form.querySelector('[type=submit]');
+    const review = form.querySelector("#wf-review");
+    const notice = form.querySelector("#wf-notice");
+    let pending=false, last=null;
+    function update(){
+      const ids=selected();
+      form.querySelector("#wf-selection").textContent=ids.length?"Selected steps · "+ids.join(", "):"Choose one or more steps above.";
+      action.disabled=review.disabled=pending || !ids.length;
+      review.textContent=ids.length?"Review selection ("+ids.length+")":"Review selection";
     }
-    return h+'</div>';
+    const focus=()=>{form.elements.namedItem("focus").focus();};
+    review.onclick=focus;
+    form.onchange=update;
+    form.querySelector("#wf-clear").onclick=()=>{boxes.forEach(b=>b.checked=false);update();};
+    form.querySelector("#wf-open").onchange=e=>{
+      for (const el of form.querySelectorAll(".wf-step")) el.hidden=e.target.checked && el.dataset.open!=="true";
+    };
+    for (const b of form.querySelectorAll("[data-again]")) b.onclick=()=>{
+      boxes.forEach(box=>box.checked=box.value===b.dataset.again);
+      update();focus();
+    };
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(pending || !selected().length)return;
+      const payload={action:"workflow.run",subject,steps:selected(),focus:form.elements.namedItem("focus").value.trim()};
+      const sig=JSON.stringify(payload);
+      if(last?.sig!==sig)last={sig,ticket:crypto.randomUUID()};
+      pending=true;update();
+      notice.textContent="Sending to the project…";
+      try{
+        const {request}=await command({...payload,ticket:last.ticket});
+        data.workflowPasses=[request,...(data.workflowPasses||[]).filter(r=>r.ticket!==request.ticket)];
+        if(!form.isConnected)return;
+        document.querySelector("#wf-history").innerHTML=passHistory(data.workflowPasses.filter(r=>r.subject===subject));
+        form.reset();last=null;
+        for(const el of form.querySelectorAll(".wf-step"))el.hidden=false;
+        notice.textContent="Pass queued. Check Pass history for delivery and findings.";
+      }catch(err){notice.textContent=err.message;}
+      finally{pending=false;update();}
+    };
   }
   function knowledge(data) {
     const shared=data.sharedResearch||{}, items=shared.items||[];
@@ -114,5 +222,5 @@ const ProjectDevelopment = (() => {
     refresh.onclick=()=>load(!workspaces.length);
     await load(true);
   }
-  return {setupModels,directory,workflow,knowledge,bindKnowledge,intake,bindIntake};
+  return {setupModels,bindWorkflow,workflow,knowledge,bindKnowledge,intake,bindIntake};
 })();

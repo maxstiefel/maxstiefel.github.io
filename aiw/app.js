@@ -4,6 +4,7 @@ const main = $("#main");
 const titles = {
   overview: "Overview",
   "shared-research": "Shared research",
+  "article-workflow": "Article workflow",
   "model-workflow": "Modeling workflow",
   "project-intake": "Project intake",
   cv: "Academic CV",
@@ -28,6 +29,7 @@ const descriptions = {
   academic: "Article development, research findings, and manuscript abstracts.",
 };
 const shapes = {
+  "article-workflow": '<path d="M14 3H4v18h16v-8M7 8h5m-5 4h3m-3 4h4m2-5 6-7 2 2-6 7-3 1z"/>',
   "shared-research": '<circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/>',
   "model-workflow": '<path d="M4 4h5v5H4zm11 5h5v5h-5zM4 16h5v5H4zM9 6h3v5h3m2 3v4H9"/>',
   "project-intake": '<path d="M5 3h9l5 5v13H5zM14 3v5h5m-11 7h8m-4-4v8"/>',
@@ -409,7 +411,7 @@ function groupView(g, tab) {
   let h = heading("Portfolio", titles[g], descriptions[g]);
   if (!data) return h + lockline();
   h += tabs(opts, tab, [g, "all"]);
-  if (isCC && tab === "projects") return h+modelDirectory(ps)+ProjectDevelopment.directory(data);
+  if (isCC && tab === "projects") return h+modelDirectory(ps);
   if (tab === "projects") return h + (isCC ? '<p><a href="#products">Compare served products and development versions</a> · <a href="#methods">Read the methods document</a></p>' : "") + grid(ps);
   return (
     h +
@@ -436,6 +438,7 @@ function paper(a,p) {
     esc(a.title) +
     "</h3>" +
     (articleMetadata(doc?.articleMetadata)?.outerHTML || "") +
+    '<p><a href="'+href("article-workflow",p.id+"/"+a.id)+'">Article workflow and new passes</a></p>' +
     (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare academic review</button></div>':"") +
     pill(a.abstractKind || "Abstract", "plum") +
     '<p class="plain">' +
@@ -560,7 +563,7 @@ function projectView(p, tab, ref) {
             ["validation", "Validation"],
             ["timing", "Processing time"],
           ]
-        : [["articles", "Articles"]]),
+        : [["articles", "Articles"],["workflow", "Article workflow"]]),
       ["questions", "Questions (" + questions(p).length + ")"],
       ["messages", "Message project"],
     ];
@@ -586,7 +589,7 @@ function projectView(p, tab, ref) {
     "</select>" +
     heading(titles[p.group], p.name, date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
-  if (tab === "workflow") return h + ProjectDevelopment.workflow(data,p.id);
+  if (tab === "workflow") return h + ProjectDevelopment.workflow(data,cc?p.id:p.id+"/"+p.papers[0]?.id,p.group);
   if (tab === "messages") return h + ProjectMessages.panel(p) + '<p><a href="#project-intake/'+encodeURIComponent(p.id)+'">Prepare a project prompt</a></p>';
   if (tab === "reviewers") return h + ReviewerOwner.panel(data.reviewDocuments||[],p.group,p.id);
   if (tab === "guide") {
@@ -912,6 +915,7 @@ function route() {
   main.innerHTML =
     g === "project-intake" ? ProjectDevelopment.intake()
     : g === "shared-research" ? ProjectDevelopment.knowledge(data)
+    : g === "article-workflow" ? ProjectDevelopment.workflow(data,id,"academic")
     : g === "model-workflow" ? ProjectDevelopment.workflow(data,id)
     : g === "token-requests" ? '<section id="token-requests"></section>'
     : g === "restart" ? '<section id="restart-controls"></section>'
@@ -973,8 +977,7 @@ function route() {
   }
   if(g==="project-intake")ProjectDevelopment.bindIntake(data,id,tab,ObservatoryOwnerCommand);
   if(g==="shared-research")ProjectDevelopment.bindKnowledge(data,ObservatoryOwnerCommand);
-  const workflowSelect=document.querySelector("#workflow-select");
-  if(workflowSelect)workflowSelect.onchange=()=>{location.hash="#model-workflow/"+encodeURIComponent(workflowSelect.value);};
+  if(document.querySelector("#wf-form"))ProjectDevelopment.bindWorkflow(data,ObservatoryOwnerCommand);
   wireModelDirectory();
   if(g==="usage")SubscriptionThrottle.mount($("#subscription-throttle"),ObservatoryOwnerCommand);
   if(g==="token-requests")TokenRequests.mount($("#token-requests"),ObservatoryOwnerCommand);
