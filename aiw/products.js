@@ -46,7 +46,7 @@ function productsPage(id,vid) {
     for (const product of products) {
       const vs=product.versions||[];
       const tags=[...new Set(vs.map(catalogVersionKind))];
-      const search=[product.name,product.description,...vs.flatMap(v=>[v.geography,v.label,v.status])].join(' ');
+      const search=[product.name,product.description,...(product.developmentIds||[]).map(id=>rows('climatecheck').find(m=>m.id===id)?.name||''),...vs.flatMap(v=>[v.geography,v.label,v.status])].join(' ');
       html+='<a class="product-tile" data-product-search="'+esc(search.toLowerCase())+'" href="'+href("products",product.id)+'"><h2>'+esc(product.name)+'</h2><p>'+esc(product.description)+'</p><div>'+tags.map(t=>pill(t)).join(' ')+'</div></a>';
     }
     return html+'</div><p class="empty" id="catalog-empty" '+(products.length?'hidden':'')+'>No matching product records.</p>';

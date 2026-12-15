@@ -709,6 +709,16 @@ function pacingPanel(window) {
   if(!window || !window.observedAt || !Number.isFinite(window.usedPercent))return "";
   const stamp=Date.parse(window.observedAt);
   if(!Number.isFinite(stamp) || Math.abs(Date.now()-stamp)>15*60*1000)return "";
+  if(window.dispatches?.length){
+    if(Math.abs(Date.now()-stamp)>5*60*1000)return "";
+    const lines=window.dispatches.map(item=>{
+      const project=records().find(p=>p.group===item.group && p.id===item.project);
+      const title=project?.name || (item.project==="high_res_met"?"Meteorological modeling":item.project);
+      const label=item.state==="sent"?"Dispatched":"Reserved";
+      return '<span><b>'+esc(title)+'</b> '+label+' · '+esc(time(item.started))+'</span>';
+    }).join("");
+    return '<section class="panel pacing-overview"><div class="eyebrow">'+esc(window.label)+' · '+esc(window.usedPercent)+'% used this week</div><h3>Turns awaiting a completion record</h3><div class="pace-slots">'+lines+'</div><p class="meta">Checked '+esc(time(window.observedAt))+'. A reservation holds capacity. A dispatched turn has reached the provider. The next budget estimate depends on how much these turns use.</p></section>';
+  }
   const priority={climatecheck:"ClimateCheck has priority",academic:"Academic has priority",either:"Either AIW can go next"}[window.priority];
   if(!priority)return "";
   const opportunities=[[window.researchAt,"Research"],[window.reviewAt,"Review"]].filter(([at])=>at&&Number.isFinite(Date.parse(at)));
