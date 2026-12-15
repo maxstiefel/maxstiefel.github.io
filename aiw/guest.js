@@ -83,7 +83,7 @@ function developmentModels(models,snapshot=data) {
       status:ready?"development":"scoping",summary:summary || product?.description || "The team is defining the input data, intended outputs, and tests for this model.",
       phase:ready?"Initial methodology drafted":"Defining scope"};
   });
-  return models.concat(newModels).map(m=>{
+  return models.concat(newModels).sort((a,b)=>Number(a.group==="academic")-Number(b.group==="academic")).map(m=>{
     if(!m.setup)return m;
     const base=m.id==="fire_weather"?"fire-weather":m.id;
     m.baseline=snapshot.productCatalog?.products?.find(p=>p.id===base)?.id;
@@ -92,10 +92,12 @@ function developmentModels(models,snapshot=data) {
   });
 }
 
-function setupScope(model) {
+function setupScope(model, tab) {
+  if(tab==="validation" && model.explanation) return validationReport(model);
+  if(tab==="guide" && model.explanation) return modelGuide(model);
   return '<section class="panel flow"><h2>Scope and planned checks</h2><p>'+esc(model.summary)+'</p>'+
       '<p>Validation results for this development version are pending.</p>'+
-      (model.baseline?'<a href="'+href("products",model.baseline)+'">View the existing product</a>':'')+'</section>';
+      (model.baseline?'<a href="'+href("products",model.baseline)+'">View the existing product</a>':'')+'</section>'+modelScope(model);
 }
 
 function modelCard(model) {
@@ -202,12 +204,12 @@ function guestRoute(g,id,tab) {
     }
   } else if(model?.setup){
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.phase)+
-      tabs([["guide","Model guide"],["validation","Validation"]],tab==="validation"?"validation":"guide",["climatecheck",id])+setupScope(model);
+      tabs([["guide","Model guide"],["validation","Validation"]],tab==="validation"?"validation":"guide",["climatecheck",id])+setupScope(model,tab);
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],["validation","Validation"]],selected,["climatecheck",id])+
       (model.roadmapStatus && model.roadmapStatus!==model.status?'<div class="model-stage-note">'+modelStageBadge(model)+'</div>':'')+
-      guideBriefLinks(model)+(selected==="validation"?evidence(model,"validation"):modelGuide(model));
+      (selected==="validation"?evidence(model,"validation")+guideBriefLinks(model):guideBriefLinks(model)+modelGuide(model));
   }else main.innerHTML=heading("ClimateCheck","Models","Explore model development, input datasets, and validation results.")+modelDirectory(rows("climatecheck"));
   const doc=data.reviewDocuments.find(x=>x.id===(g==="methods"?"methods":model?"model/"+model.id:""));
   if(doc){

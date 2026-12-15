@@ -24,11 +24,19 @@ function modelScope(p) {
     groups.get(item.group).push({item, index});
   });
   let html = '<section class="panel model-scope"><header><h2>Model scope</h2><p>Intended capabilities and outputs · Assessed '+esc(scope.assessed)+'</p></header>';
+  const order=["P1","P2","P3","Decision","Maintain"];
+  const rank=({item})=>{const n=order.indexOf(item.priority);return n<0?order.length:n;};
+  const planned=items.filter(i=>i.priority==="P1");
+  html+='<div class="scope-tools"><button type="button" data-scope-toggle>Expand all</button>'+
+    (planned.length?'<span>Suggested order · P1 first, P2 next, P3 later</span>':'')+'</div>';
+  if (planned.length) html+='<div class="scope-focus"><strong>First priorities</strong><ul>'+planned.map(i=>'<li>'+esc(i.name)+'</li>').join("")+'</ul></div>'+
+    '<p class="scope-key">Scope includes proposed work, delivered capabilities to maintain, and choices awaiting a decision. Priority describes the recommended order. It does not indicate that a job is running.</p>';
   if (!scope.scopeVerified) html += '<p class="warnings">The scope document changed or is unavailable. The listed targets reflect the last assessment.</p>';
-  for (const [label, entries] of groups) {
-    html += '<details class="scope-group"'+(entries[0].index===0?' open':'')+'><summary>'+esc(label)+' <small>'+entries.length+'</small></summary><ul>';
+  const ordered=[...groups].map(([label,records])=>[label,records.sort((a,b)=>rank(a)-rank(b))]).sort((a,b)=>rank(a[1][0])-rank(b[1][0]));
+  for (const [label, entries] of ordered) {
+    html += '<details class="scope-group"'+(entries===ordered[0][1]?' open':'')+'><summary>'+esc(label)+' <small>'+entries.length+'</small></summary><ul>';
     for (const {item, index} of entries) {
-      html += '<li id="scope-'+index+'" tabindex="-1"><div class="scope-item"><strong>'+esc(item.name)+'</strong><span class="scope-status">'+esc(item.status)+'</span></div><p>'+esc(item.note)+'</p></li>';
+      html += '<li id="scope-'+index+'" tabindex="-1"><div class="scope-item"><strong>'+(item.priority?'<span class="scope-priority" data-priority="'+esc(item.priority)+'">'+esc(item.priority)+'</span>':'')+esc(item.name)+'</strong><span class="scope-status">'+esc(item.status)+'</span></div><p>'+esc(item.note)+'</p></li>';
     }
     html += '</ul></details>';
   }
@@ -48,7 +56,7 @@ function modelGuide(p) {
     (g.fullName?'<p class="model-full-name">'+esc(g.fullName)+'</p>':'')+'<p>' +
     esc(g.plainSummary) +
     "</p></article>" +
-    ModelFramework.render(p) + modelScope(p) +
+    explainOutput(p) + (p.setup ? "" : ModelFramework.render(p)) + modelScope(p) +
     inputTable("Input datasets", g.inputs) +
     inputTable("How surface and canopy fuels are represented", g.fuelInputs) +
     (p.researchPriorities?.length ? detailList("Current research priorities", p.researchPriorities) : "") +
@@ -211,6 +219,51 @@ function validationCoverage(p) {
   return '<section class="coverage-matrix panel"><h3>What has been tested?</h3><p>Open a question for the result and the next test. “Measured” means the team ran a comparison within the stated scope. A measured result can still miss its target.</p>' +
     items.map(item=>'<details class="coverage-item"><summary><span><strong>'+esc(item.dimension)+'</strong><span class="coverage-question">'+esc(item.question)+'</span></span><span class="coverage-badge '+(item.status==="Measured"?"measured":item.status==="Partial"?"partial":"needed")+'">'+esc(item.status)+'</span></summary><div class="coverage-detail"><p>'+esc(item.evidence)+'</p><h4>Next test</h4><p>'+esc(item.next)+'</p></div></details>').join("")+'</section>';
 }
+function explainOutput(p) {
+  const info=p.explanation;
+  if(!info)return "";
+  return '<section class="panel driver-guide"><div class="eyebrow">Explain a model output</div><h2>'+esc(info.metric)+' <small class="meta">'+esc(({fraction:'0–1',index:'index score'})[info.units]||info.units)+'</small></h2>'+
+    '<p>Explore how each factor can change the estimate. The relative contribution at a particular site requires a verified rerun for that location.</p>'+
+    '<div class="driver-grid">'+info.drivers.map((entry,i)=>'<details'+(i===0?" open":"")+'><summary><small>0'+(i+1)+'</small> '+esc(entry.name)+'</summary><p>'+esc(entry.detail)+'</p></details>').join("")+
+    '</div><p class="driver-limit">'+esc(info.limit)+'</p></section>';
+}
+
+function keyCheck(p) {
+  const match={wildfire:/Burn-footprint ranking/,flood:/Harvey rainfall replay/,wind:/ERA5 annual-maximum/,
+    hurricane:/Poleward displacement/,hail:/Extreme radar hail/,cvar:/Average damage share/}[p.id];
+  if(!match)return -1;
+  return (p.validation||[]).findIndex(r=>match.test(r.metric));
+}
+function validationLead(p) {
+  const index=keyCheck(p), r=p.validation?.[index];
+  if(!r)return "";
+  const title={wildfire:"Could the simulation identify where fire burned?",flood:"How close were predicted depths during Harvey?",
+    hurricane:"Did storms follow the observed path?",wind:"How well did the weather grid capture peak winds?",
+    hail:"Are extreme hail reports reliable?",cvar:"Did the model predict the damage in Florida?"}[p.id];
+  const plain=p.id==="wildfire"? p.validationSummary?.find(item=>item.title.includes("cells that burned"))?.text:null;
+  return '<section class="result-lead"><div><div class="eyebrow">Key check · '+esc(r.metric)+'</div><h2>'+esc(title)+'</h2>'+
+    '<p>'+esc(plain || r.interpretation)+'</p></div><div><b>'+esc(r.value)+'</b>'+
+    (p.id==="flood"?'<span>'+esc(r.baseline)+'</span>':"")+
+    '<button type="button" data-check-index="'+index+'">See check '+(index+1)+' ↓</button></div></section>';
+}
+function comparisonPanel(p) {
+  const groups=p.explanation?.comparisons || [];
+  if(!groups.length) return "";
+  const readings=p.validation||[], hasResults=!!readings.length;
+  const first=Math.max(0,groups.findIndex(g=>g.indices.includes(keyCheck(p))));
+  const ordered=[groups[first],...groups.filter((_,i)=>i!==first)];
+  const chart=(group,i)=>'<article data-comparison="'+i+'" '+(i?"hidden":"")+'>'+
+    (hasResults?'<div class="study-list">'+group.indices.map(j=>{
+      const r=readings[j];
+      return '<button type="button" data-check-index="'+j+'"><span>'+esc(r.metric)+'</span><strong>'+esc(r.value)+'</strong><small>See check '+(j+1)+' ↓</small></button>';
+    }).join("")+'</div>':"")+
+    '<div class="test-grid">'+[["Possible model effect",group.model],["Benchmark limitation",group.benchmark],["How to test it",group.test]].map(([label,value])=>'<div><h4>'+label+'</h4><p>'+esc(value)+'</p></div>').join("")+'</div></article>';
+  return '<section class="panel compare-panel"><div class="eyebrow">'+(hasResults?readings.length+' documented checks':'Validation plan · No results yet')+'</div>'+
+    '<h2>'+(hasResults?'Where could differences come from?':'How will we check this model?')+'</h2>'+
+    '<p>'+(hasResults?'Choose a comparison to see the measurements. The explanations below are hypotheses to test.':'These potential sources of error guide the first independent comparison.')+'</p>'+
+    (groups.length>1?selectList("Compare","data-compare-choice",ordered.map(g=>g.title)):"")+
+    '<div aria-live="polite">'+ordered.map(chart).join("")+'</div></section>';
+}
 function validationReport(p) {
   const g = p.modelGuide || {},
     rs = p.validation || [],
@@ -219,6 +272,7 @@ function validationReport(p) {
     '<div class="validation-report" data-model="' +
     esc(p.id) +
     '">' +
+    validationLead(p) + exhibitButtons(p) + comparisonPanel(p) +
     (p.validationSummary?.length ? '<section class="interpretation"><h3>How the model performed</h3>'+p.validationSummary.map(r=>'<h4>'+esc(r.title)+'</h4><p>'+esc(r.text)+'</p>').join('')+'</section>' : g.synthesis
       ? '<div class="interpretation"><h3>What the checks show</h3><p>' +
         esc(g.synthesis) +
@@ -239,19 +293,18 @@ function validationReport(p) {
       : "") +
     (p.mapPoints?.length ? mapPanel(p.mapPoints) : "") +
     (p.outputAtlas ? outputMap(p.outputAtlas) : scienceFigures(p.figures)) +
-    exhibitButtons(p) +
     (p.validationGlossary?.length ? '<details class="panel glossary"><summary>How to read the measures</summary><dl>'+p.validationGlossary.map(t=>'<dt>'+esc(t.term)+'</dt><dd>'+esc(t.meaning)+'</dd>').join('')+'</dl></details>':'') +
     (rs.length
       ? '<div class="section-head"><h3>Validation evidence</h3><span class="meta">' +
         rs.length +
-        ' results</span></div><div class="validation-records">' +
+        ' results</span></div><label class="check-search">Find a result <input type="search" placeholder="Search by location, metric, or benchmark" data-check-search></label><p class="meta" role="status" data-check-total></p><div class="validation-records">' +
         rs
           .map(
             (r, i) =>
-              '<details class="validation-row" ' +
+              '<details class="validation-row" data-check="'+i+'" ' +
               (i === 0 ? "open" : "") +
               "><summary><span>" +
-              esc(r.metric) +
+              '<small>Check '+(i+1)+' · </small>'+esc(r.metric) +
               "</span><strong>" +
               esc(r.value) +
               '</strong></summary><div class="validation-body"><p>' +
@@ -280,6 +333,33 @@ function validationReport(p) {
 }
 function wireResearchViews() {
   wireExhibits();
+  document.querySelectorAll("[data-scope-toggle]").forEach(button=>{
+    const groups=[...button.closest(".model-scope").querySelectorAll(".scope-group")];
+    const sync=()=>{button.textContent=groups.every(d=>d.open)?"Collapse all":"Expand all";};
+    groups.forEach(d=>d.ontoggle=sync);
+    button.onclick=()=>{const open=groups.some(d=>!d.open);groups.forEach(d=>d.open=open);sync();};
+    sync();
+  });
+  document.querySelectorAll(".validation-report").forEach(root=>{
+    const choice=root.querySelector("[data-compare-choice]");
+    if(choice)choice.onchange=()=>root.querySelectorAll("[data-comparison]").forEach(panel=>panel.hidden=Number(panel.dataset.comparison)!==choice.selectedIndex);
+    const field=root.querySelector("[data-check-search]");
+    const checks=[...root.querySelectorAll("[data-check]")];
+    const terms=checks.map(row=>row.textContent.toLowerCase());
+    if(field)field.oninput=()=>{
+      const words=field.value.trim().toLowerCase().split(/\s+/);
+      checks.forEach((d,i)=>d.hidden=!words.every(word=>terms[i].includes(word)));
+      root.querySelector("[data-check-total]").textContent=field.value?checks.filter(d=>!d.hidden).length+" of "+checks.length+" checks match":"";
+    };
+    root.querySelectorAll("[data-check-index]").forEach(button=>button.onclick=()=>{
+      const row=checks[Number(button.dataset.checkIndex)];
+      if(!row)return;
+      if(field){field.value="";field.oninput();}
+      row.open=true;
+      row.querySelector("summary").focus({preventScroll:true});
+      row.scrollIntoView({block:"start"});
+    });
+  });
   document.querySelectorAll("[data-framework]").forEach(el => {
     const model = rows("climatecheck").find(row => row.id === el.dataset.framework);
     if (model) ModelFramework.bind(el, model);
@@ -625,6 +705,19 @@ function weeklyMeter(w, accountId, routing) {
   }
   return html + usageBudget(w);
 }
+function pacingPanel(window) {
+  if(!window || !window.observedAt || !Number.isFinite(window.usedPercent))return "";
+  const stamp=Date.parse(window.observedAt);
+  if(!Number.isFinite(stamp) || Math.abs(Date.now()-stamp)>15*60*1000)return "";
+  const priority={climatecheck:"ClimateCheck has priority",academic:"Academic has priority",either:"Either AIW can go next"}[window.priority];
+  if(!priority)return "";
+  const opportunities=[[window.researchAt,"Research"],[window.reviewAt,"Review"]].filter(([at])=>at&&Number.isFinite(Date.parse(at)));
+  if(!opportunities.length)return "";
+  return '<section class="panel pacing-overview"><div class="eyebrow">'+esc(window.label)+' · '+esc(window.usedPercent)+'% used this week</div>'+
+    '<h3>'+priority+'</h3><p>'+esc(window.activeTurns)+' active '+(window.activeTurns===1?'turn':'turns')+' on this account at the last check. The AIWs spread the remaining allowance over the week.</p>'+
+    '<div class="pace-slots">'+opportunities.map(([at,label])=>'<span><b>'+label+'</b> '+(Date.parse(at)<=stamp?'Budget available at last check':'Estimated from '+esc(time(at)))+'</span>').join("")+'</div>'+
+    '<p class="meta">Checked '+esc(time(window.observedAt))+'. These are alternative estimates if usage holds steady. Starting either task changes the budget for the other. Inputs and compute must also be ready.</p></section>';
+}
 function turnAllocationPanel(allocation, projects = []) {
   let html = '<section class="panel flow"><h2>Turns by AIW</h2><p>When both portfolios have eligible work, they alternate turns toward a 50% share each. Near a reset, one can use expiring capacity while the other is idle. Those extra turns appear here and do not reduce its share next week. Each portfolio rotates among its active projects.</p>';
   const models = projects.filter(p => p.group === "climatecheck").length;
@@ -706,7 +799,7 @@ function usagePage() {
   if (!data) return html + lockline();
   const u = data.usage || {},
     accounts = u.accounts || [];
-  html += turnAllocationPanel(u.turnAllocation, data.projects) + accountAuditPanel(u.latestAudit) + includedBenefitsPanel(u.includedBenefits);
+  html += pacingPanel(u.pacing) + turnAllocationPanel(u.turnAllocation, data.projects) + accountAuditPanel(u.latestAudit) + includedBenefitsPanel(u.includedBenefits);
   if (!accounts.length)
     return html + '<p class="empty">No provider meter has been verified.</p>';
   html +=
@@ -1093,7 +1186,7 @@ function wireOutputMap(el, atlas) {
 }
 function exhibitButtons(p) {
   if(!p?.validationPdf)return '';
-  return '<div class="brief-actions" data-validation-file="'+esc(p.id)+'"><button type="button" class="primary" data-exhibit-view>View validation exhibit</button><button type="button" data-exhibit-download>Download validation PDF</button></div>';
+  return '<div class="brief-actions" data-validation-file="'+esc(p.id)+'"><button type="button" class="primary" data-exhibit-view>View validation '+(p.validation?.length?'exhibit':'plan')+'</button><button type="button" data-exhibit-download>Download validation PDF</button></div>';
 }
 function wireExhibits() {
   for(const el of document.querySelectorAll('[data-validation-file]')){

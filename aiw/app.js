@@ -101,6 +101,11 @@ function questions(p) {
     return !acceptedAnswers.has(localStatus) && !receipts.some(r => r.id===q.id && r.revision===q.revision);
   });
 }
+function refreshInboxCounts() {
+  if (climateGuest) return;
+  $("#inbox-count").textContent = data ? allQuestions().length : "";
+  $("#task-count").textContent = data ? TaskInbox.collect({projects:records(),questions,reviewDocuments:data.reviewDocuments,reviewActivity:data.reviewActivity,href}).length : "";
+}
 const allQuestions = () =>
   records().flatMap((p) => questions(p).filter(q => !TaskInbox.isOwnerTask(q)).map((q) => ({ p, q })));
 const date = (s) => {
@@ -225,6 +230,7 @@ function overview() {
     portfolioCard("academic") +
     "</div>";
   if (data) {
+    h += pacingPanel(data.usage?.pacing);
     h += '<section id="iteration-timeline" class="panel" aria-labelledby="iteration-title"></section>';
     h +=
       '<div class="utility-links"><a href="#usage">' +
@@ -593,7 +599,7 @@ function projectView(p, tab, ref) {
     if(tab==="timing")return h+'<p class="panel">No verified global processing times for this version yet.</p>';
     const events=data.iterationTimeline?.projects.find(r=>r.group===p.group && r.id===p.id)?.events||[];
     const stage=data.modelDevelopmentWorkflow?.models[p.id]?.steps?.["4a"];
-    return h+setupScope(p)+(tab==="progress"?'<section class="panel flow"><h2>Research progress</h2><p>'+esc(stage?.note||"Awaiting the next project check.")+'</p>'+
+    return h+setupScope(p,tab)+(tab==="progress"?'<section class="panel flow"><h2>Research progress</h2><p>'+esc(stage?.note||"Awaiting the next project check.")+'</p>'+
       '<a href="'+href("model-workflow",p.id)+'">Open workflow</a><h3>This week</h3>'+
       ([...events].reverse().map(e=>'<p><strong>'+esc(e.title)+'</strong> · '+esc(time(e.at))+'</p><p>'+esc(e.detail)+'</p>').join("")||'<p>No activity recorded yet.</p>')+'</section>':"");
   }
@@ -959,7 +965,7 @@ function route() {
   $("#asof").textContent = data
     ? "Snapshot · " + time(data.generatedAt)
     : "Private research workspace";
-  $("#inbox-count").textContent = data ? allQuestions().length : "";
+  refreshInboxCounts();
   if (data?.warnings?.length)
     main.insertAdjacentHTML(
       "afterbegin",
@@ -1102,7 +1108,7 @@ async function unlock(s) {
   route();
   if (!climateGuest) void refreshAnswerReceipts(snapshot).then(changed=>{
     if (!changed || data!==snapshot) return;
-    $("#inbox-count").textContent=allQuestions().length;
+    refreshInboxCounts();
     if (["","#overview","#inbox","#academic","#climatecheck"].includes(location.hash) || location.hash.split("/")[0]==="#tasks" || location.hash.includes("/questions")) route();
   });
 }
