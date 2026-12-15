@@ -565,6 +565,7 @@ function projectView(p, tab, ref) {
       ...(cc
         ? [
             ["guide", "Model guide"],
+            ...(p.explanation?[["explainability","Explainability"]]:[]),
             ["workflow", "Modeling workflow"],
             ["validation", "Validation"],
             ["timing", "Processing time"],
@@ -595,6 +596,7 @@ function projectView(p, tab, ref) {
     "</select>" +
     heading(titles[p.group], p.name, p.setup?p.phase:date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
+  if (cc && tab==="explainability") return h+explanationPage(p);
   if (p.setup && ["progress","guide","validation","timing"].includes(tab)) {
     if(tab==="timing")return h+'<p class="panel">No verified global processing times for this version yet.</p>';
     const events=data.iterationTimeline?.projects.find(r=>r.group===p.group && r.id===p.id)?.events||[];

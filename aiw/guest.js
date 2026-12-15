@@ -203,12 +203,15 @@ function guestRoute(g,id,tab) {
         };
       }
     }
+  } else if(model?.explanation && tab==="explainability"){
+    main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.phase||model.status)+
+      tabs([["guide","Model guide"],["explainability","Explainability"],["validation","Validation"]],tab,["climatecheck",id])+explanationPage(model);
   } else if(model?.setup){
     main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.phase)+
-      tabs([["guide","Model guide"],["validation","Validation"]],tab==="validation"?"validation":"guide",["climatecheck",id])+setupScope(model,tab);
+      tabs([["guide","Model guide"],...(model.explanation?[["explainability","Explainability"]]:[]),["validation","Validation"]],tab==="validation"?"validation":"guide",["climatecheck",id])+setupScope(model,tab);
   } else if(model){
     const selected=tab==="validation"?"validation":"guide";
-    main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],["validation","Validation"]],selected,["climatecheck",id])+
+    main.innerHTML='<a class="back" href="#climatecheck">All models</a>'+heading("ClimateCheck",model.name,model.status)+tabs([["guide","Model guide"],...(model.explanation?[["explainability","Explainability"]]:[]),["validation","Validation"]],selected,["climatecheck",id])+
       (model.roadmapStatus && model.roadmapStatus!==model.status?'<div class="model-stage-note">'+modelStageBadge(model)+'</div>':'')+
       (selected==="validation"?evidence(model,"validation")+guideBriefLinks(model):guideBriefLinks(model)+modelGuide(model));
   }else main.innerHTML=heading("ClimateCheck","Models","Explore model development, input datasets, and validation results.")+modelDirectory(rows("climatecheck"));

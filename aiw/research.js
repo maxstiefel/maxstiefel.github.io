@@ -219,10 +219,16 @@ function validationCoverage(p) {
   return '<section class="coverage-matrix panel"><h3>What has been tested?</h3><p>Open a question for the result and the next test. “Measured” means the team ran a comparison within the stated scope. A measured result can still miss its target.</p>' +
     items.map(item=>'<details class="coverage-item"><summary><span><strong>'+esc(item.dimension)+'</strong><span class="coverage-question">'+esc(item.question)+'</span></span><span class="coverage-badge '+(item.status==="Measured"?"measured":item.status==="Partial"?"partial":"needed")+'">'+esc(item.status)+'</span></summary><div class="coverage-detail"><p>'+esc(item.evidence)+'</p><h4>Next test</h4><p>'+esc(item.next)+'</p></div></details>').join("")+'</section>';
 }
+function explanationPage(p) {
+  return explainOutput(p)+'<section class="panel driver-guide"><h2>Why estimates may differ</h2><p>These are possible explanations to test. Open a comparison to see how to check it.</p>'+
+    p.explanation.comparisons.map((c,i)=>'<details class="scope-group"'+(i?'':' open')+'><summary>'+esc(c.title)+'</summary><div class="test-grid">'+
+    [["Possible model effect",c.model],["Benchmark limitation",c.benchmark],["How to test it",c.test]].map(([label,text])=>'<div><h4>'+label+'</h4><p>'+esc(text)+'</p></div>').join("")+'</div></details>').join("")+
+    '<a class="button" href="'+href("climatecheck",p.id,"validation")+'">Open validation</a></section>';
+}
 function explainOutput(p) {
   const info=p.explanation;
   if(!info)return "";
-  return '<section class="panel driver-guide"><div class="eyebrow">Explain a model output</div><h2>'+esc(info.metric)+' <small class="meta">'+esc(({fraction:'0–1',index:'index score'})[info.units]||info.units)+'</small></h2>'+
+  return '<section id="explainability" tabindex="-1" class="panel driver-guide"><div class="eyebrow">Explainability · Explain a model output</div><h2>'+esc(info.metric)+' <small class="meta">'+esc(({fraction:'0–1',index:'index score'})[info.units]||info.units)+'</small></h2>'+
     '<p>Explore how each factor can change the estimate. The relative contribution at a particular site requires a verified rerun for that location.</p>'+
     '<div class="driver-grid">'+info.drivers.map((entry,i)=>'<details'+(i===0?" open":"")+'><summary><small>0'+(i+1)+'</small> '+esc(entry.name)+'</summary><p>'+esc(entry.detail)+'</p></details>').join("")+
     '</div><p class="driver-limit">'+esc(info.limit)+'</p></section>';
@@ -437,7 +443,7 @@ function usagePoints(values) {
 function usageChart(points, start, end, title) {
   if (!points.length)
     return '<p class="empty">No readings with a verified reset are available for this window.</p>';
-  if (points.length === 1 || !(end > start))
+  if (!(end > start))
     return (
       '<p class="chart-caption">One recorded observation · ' +
       esc(time(points[0].at)) +
@@ -546,7 +552,8 @@ function usageChart(points, start, end, title) {
     right +
     '" y="170" text-anchor="end">' +
     esc(tick(end)) +
-    "</text></g></svg>"
+    "</text></g></svg>" +
+    (points.length===1?'<p class="chart-caption">One recorded observation · '+esc(usagePercent(points[0].usedPercent))+' used at '+esc(time(points[0].at))+'. The trend begins with the next reading.</p>':"")
   );
 }
 function usageReadings(points) {
