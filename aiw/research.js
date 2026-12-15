@@ -314,11 +314,13 @@ function wireResearchViews() {
     if (!account) return;
     const choice = el.querySelector("select"),
       target = el.querySelector("[data-meter-body]");
+    const throttle = document.getElementById("subscription-throttle");
     const draw = () => {
       target.innerHTML = weeklyMeter(
-        account.windows[Number(choice?.value || 0)],
+        account.windows[Number(choice?.value || 0)], account.id, throttle?.routing,
       );
     };
+    throttle?.addEventListener("routingchange",draw);
     if (choice) choice.onchange = draw;
     draw();
   });
@@ -519,7 +521,7 @@ function usageBudget(w) {
     "</tbody></table></div></details>"
   );
 }
-function weeklyMeter(w) {
+function weeklyMeter(w, accountId, routing) {
   if (!w)
     return '<p class="empty">No provider meter was available in this snapshot.</p>';
   const points = usagePoints(w.series),
@@ -556,12 +558,21 @@ function weeklyMeter(w) {
     '</p><p class="source">' +
     esc(age) +
     "</p>";
-  if (Number.isFinite(w.aiwCeilingAtReading)) {
-    const space = Math.max(0, w.aiwCeilingAtReading - w.usedPercent);
-    html += '<p class="reading-note">At this reading, the weekly AIW ceiling was <strong>' +
-      esc(usagePercent(w.aiwCeilingAtReading)) + '</strong>. The account had ' +
-      esc(space.toLocaleString("en-US", {maximumFractionDigits: 2})) +
-      ' percentage points available below that ceiling before outstanding calls.</p>';
+  if (Number.isFinite(w.aiwCeilingAtReading) && !expired) {
+    const a=routing?.laptop, b=routing?.studio;
+    const focus=!routing?.pending && a?.mode==="weekly_focus" && b?.mode==="weekly_focus" &&
+      a.ticket && a.ticket===b.ticket && a.provider===b.provider && Math.min(a.reset,b.reset)*1000>Date.now();
+    const sameWeek=focus && accountId===a.provider && w.scope==="All models" &&
+      Math.abs(Date.parse(w.resetAt)-a.reset*1000)<90000 && Math.abs(Date.parse(w.resetAt)-b.reset*1000)<90000;
+    if(sameWeek && w.usedPercent<100){
+      html+='<p class="reading-note"><strong>Throttle active on both Macs · 100% weekly ceiling.</strong> The automatic ceiling of '+
+        esc(usagePercent(w.aiwCeilingAtReading))+' is temporarily suspended. Pending calls and provider limits still apply.</p>';
+    }else if(focus && a.provider!==accountId){
+      html+='<p class="reading-note">New work is directed to another subscription while the throttle is active.</p>';
+    }else{
+      html+='<p class="reading-note">Automatic weekly ceiling at this reading · <strong>'+
+        esc(usagePercent(w.aiwCeilingAtReading))+'</strong>. A throttle can override this setting. Outstanding calls and other limits affect availability.</p>';
+    }
   }
   if (expired)
     html +=
@@ -615,7 +626,7 @@ function weeklyMeter(w) {
   return html + usageBudget(w);
 }
 function turnAllocationPanel(allocation, projects = []) {
-  let html = '<section class="panel flow"><h2>Turns by AIW</h2><p>The weekly target is 50% of turns for ClimateCheck and 50% for Academic across the subscriptions. The scheduler allows either portfolio to lead by one turn. Each portfolio divides its turns among its active projects.</p>';
+  let html = '<section class="panel flow"><h2>Turns by AIW</h2><p>When both portfolios have eligible work, they alternate turns toward a 50% share each. Near a reset, one can use expiring capacity while the other is idle. Those extra turns appear here and do not reduce its share next week. Each portfolio rotates among its active projects.</p>';
   const models = projects.filter(p => p.group === "climatecheck").length;
   const academic = projects.filter(p => p.group === "academic");
   if (models && academic.length) {

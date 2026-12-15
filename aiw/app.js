@@ -979,7 +979,21 @@ function route() {
   if(g==="shared-research")ProjectDevelopment.bindKnowledge(data,ObservatoryOwnerCommand);
   if(document.querySelector("#wf-form"))ProjectDevelopment.bindWorkflow(data,ObservatoryOwnerCommand);
   wireModelDirectory();
-  if(g==="usage")SubscriptionThrottle.mount($("#subscription-throttle"),ObservatoryOwnerCommand);
+  if(g==="usage"){
+    const panel=$("#subscription-throttle");
+    SubscriptionThrottle.mount(panel,async packet=>{
+      let reading;
+      try{
+        reading=await ObservatoryOwnerCommand(packet);
+        return reading;
+      }finally{
+        if(panel?.isConnected){
+          panel.routing=reading;
+          panel.dispatchEvent(new Event("routingchange"));
+        }
+      }
+    });
+  }
   if(g==="token-requests")TokenRequests.mount($("#token-requests"),ObservatoryOwnerCommand);
   if(g==="restart")RestartControls.mount($("#restart-controls"),ObservatoryOwnerCommand);
   if(g==="compute")ComputeUsage.mount($("#compute-usage"));
