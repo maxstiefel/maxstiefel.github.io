@@ -79,7 +79,8 @@ window.AIMaintenance = (() => {
     let busy = false, retryTicket;
     function show(state) {
       const running = ["running", "starting"].includes(state.status);
-      run.disabled = running || state.status === "queued";
+      run.disabled = running;
+      run.textContent = running ? "Fix AIW running…" : "Run Fix AIW";
       status.textContent = state.status === "idle" ? "No review has run yet." : state.phase || "Starting review…";
       const when = state.finishedAt || state.startedAt;
       body.replaceChildren();
@@ -89,6 +90,8 @@ window.AIMaintenance = (() => {
         for (const check of state.checks) list.append(element("li", check.name + (check.ok ? " completed." : " needs attention.")));
         body.append(element("h3", "Checks"), list);
       }
+      if(state.recheckedAt)body.append(element("p","Recheck started "+new Date(state.recheckedAt).toLocaleString()));
+      if(state.status==="queued")body.append(element("p","Run Fix AIW can check and repair both machines now. The written review will keep its place in the queue."));
       if (state.report) report(body, state.report);
       if (state.status === "queued" && state.retryAt) {
         body.append(element("p", "The owner service will retry the written review after " + new Date(state.retryAt * 1000).toLocaleTimeString() + "."));
