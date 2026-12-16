@@ -15,7 +15,42 @@ function inputTable(title, rows) {
   return section(title) + '<div class="panel tablewrap"><table class="evidence-table"><thead><tr><th scope="col">Dataset</th><th scope="col">Use in model</th><th scope="col">Coverage</th><th scope="col">Use today</th></tr></thead><tbody>' +
     rows.map(r=>'<tr><th scope="row">'+esc(r.name)+'</th><td>'+esc(r.role)+'</td><td>'+esc(r.coverage)+'</td><td>'+esc(r.status || "See study")+'</td></tr>').join("") + '</tbody></table></div>';
 }
+function approvalPanel(p) {
+  const record=p?.programReview;
+  if(!record || record.state==="later") return "";
+  const start='<section class="panel flow program-review"><div class="eyebrow">High-resolution meteorology · Shared program</div>';
+  if(!["scope","method"].includes(record.state)){
+    return start+'<h2>Approval record needs checking</h2><p>'+
+      (record.state==="conflict"?'The program tracker and review steps disagree.':'The current program and review steps could not be verified.')+
+      ' The project’s research stage is shown separately.</p></section>';
+  }
+  const scope=record.state==="scope";
+  const heading=scope?"Next approval · G0 scope approval":"Next approval · G1 methodology review";
+  let html=start+'<h2>'+heading+'</h2><p>'+
+    (scope?'The team can prepare and test methods while the shared scope is open. A science advisor comments first. Nicole and Cal confirm which pilots to pursue, what to deliver, and when.':
+      'The shared scope is recorded. A science advisor reviews the inputs, assumptions, and independent tests for this hazard before the team scales up.')+
+    '</p><div class="model-stage-note"><strong>'+esc(p.modelGuide?.modelName||p.name)+'</strong><p>'+
+    esc(record.scope)+'</p><p>'+esc(record.test)+'</p></div>'+
+    '<p class="meta">The earlier '+esc(record.baseline)+' product has a separate release history. Its approvals do not carry over.</p>';
+  if(scope){
+    html+='<p><strong>Then · G1 methodology review</strong> A science advisor evaluates the proposed method and tests for each hazard.</p>';
+    if(typeof climateGuest!=="undefined" && !climateGuest && typeof data!=="undefined" && data?.meteorologyDrafts){
+      if(p.scopeHistory) html+='<p>'+esc(p.scopeHistory)+'</p>';
+      const files=[["P12-scope-20261216.md","Download scope draft"],["P12-decision-record-20261216.md","Download decision record"]];
+      const links=files.filter(([file])=>data.meteorologyDrafts[file]).map(([file,label])=>
+        '<a class="button" download="'+file+'" href="data:text/markdown;charset=utf-8,'+
+        encodeURIComponent(data.meteorologyDrafts[file])+'">'+label+'</a>');
+      if(links.length)html+='<details class="scope-group"><summary>Prepare the scope review</summary>'+
+        '<p>December 16, 2026 · Drafts for all five pilots. Share the scope for comment and keep the decision record internal. Record exceptions by hazard.</p>'+
+        '<div class="actions">'+links.join("")+'</div><p class="meta">The shared tracker records scope under S-053 and method review under S-055. Downloading a draft does not change either step.</p></details>';
+    }
+  }
+  return html+'</section>';
+}
 function modelScope(p) {
+  return approvalPanel(p)+capabilityRegister(p);
+}
+function capabilityRegister(p) {
   const scope = p.modelScope || {}, items = scope.items || [];
   if (!items.length) return '<section class="panel model-scope"><h2>Model scope</h2><p>The capability and output register is unavailable for this edition.</p></section>';
   const groups = new Map();

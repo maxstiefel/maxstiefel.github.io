@@ -17,6 +17,8 @@ const titles = {
   methods: "Methods document",
   inbox: "Decision inbox",
   reading: "Reading inbox",
+  deliveries: "Deliverables",
+  watchlist: "Product watchlist",
   tasks: "Task inbox",
   usage: "LLM usage",
   reviews: "AIW reviews",
@@ -30,6 +32,8 @@ const descriptions = {
   academic: "Article development, research findings, and manuscript abstracts.",
 };
 const shapes = {
+  deliveries:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/>',
+  watchlist:'<path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
   reading: '<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9h4m-4 4h4m6-4h4m-4 4h4"/>',
   "article-workflow": '<path d="M14 3H4v18h16v-8M7 8h5m-5 4h3m-3 4h4m2-5 6-7 2 2-6 7-3 1z"/>',
   "shared-research": '<circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/>',
@@ -233,6 +237,7 @@ function overview() {
     portfolioCard("academic") +
     "</div>";
   if (data) {
+    h += window.DeliveryBoard?.summary(data.deliveryBoard)||"";
     h += pacingPanel(data.usage?.pacing);
     h += '<section id="iteration-timeline" class="panel" aria-labelledby="iteration-title"></section>';
     h +=
@@ -928,13 +933,15 @@ function route() {
   }
   if(climateGuest){
     g=guestRoute(g,id,tab);bindQuestionContexts(g,id,tab);wireModelAnnotations(g,id,tab,ref);$("#crumb").textContent=g==="climatecheck"?"Models":titles[g];
+    window.ReviewerGuide?.workspace(nav,g==="climatecheck"&&!id?main.querySelector(".heading"):null);
     document.title=$("#crumb").textContent+" · ClimateCheck Observatory";$("#access").textContent="ClimateCheck access";
     $("#asof").textContent=time(data.generatedAt);nav.querySelector('[data-nav="'+g+'"]')?.classList.add("active");return;
   }
   if (!Object.hasOwn(titles, g)) g = "overview";
   const p = records().find((x) => x.group === g && x.id === id);
   main.innerHTML =
-    g === "project-intake" ? ProjectDevelopment.intake()
+    g === "deliveries" || g === "watchlist" ? '<div id="owner-board" class="delivery-ui"></div>'
+    : g === "project-intake" ? ProjectDevelopment.intake()
     : g === "shared-research" ? ProjectDevelopment.knowledge(data)
     : g === "article-workflow" ? ProjectDevelopment.workflow(data,id,"academic")
     : g === "model-workflow" ? ProjectDevelopment.workflow(data,id)
@@ -1018,6 +1025,10 @@ function route() {
     });
   }
   if(g==="reading")ReadingInbox.mount($("#reading-inbox"),data.readingInbox||{},id,ObservatoryOwnerCommand,refreshInboxCounts);
+  if(data&&!climateGuest&&window.DeliveryBoard){
+    DeliveryBoard.badge(data.deliveryBoard);
+    if(g==="deliveries"||g==="watchlist")DeliveryBoard.mount($("#owner-board"),data,g,id,ObservatoryOwnerCommand);
+  }
   if(g==="token-requests")TokenRequests.mount($("#token-requests"),ObservatoryOwnerCommand);
   if(g==="restart")RestartControls.mount($("#restart-controls"),ObservatoryOwnerCommand);
   if(g==="compute")ComputeUsage.mount($("#compute-usage"));

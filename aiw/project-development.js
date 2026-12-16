@@ -100,6 +100,8 @@ const ProjectDevelopment = (() => {
     }).join("");
     const history = (data.workflowPasses||[]).filter(r=>r.subject===subject);
     const scope = (paper ? current.project : current.tracker) || "";
+    const approval = !paper && typeof approvalPanel==="function" ?
+      approvalPanel(data.projects?.find(r=>r.group==="climatecheck" && r.id===current.id)) : "";
     return head+'<div class="wf" data-subject="'+esc(subject)+'"><div class="panel wf-summary">'+
       '<label>'+title+'<select id="workflow-select">'+options+'</select></label><h2>'+esc(current.name)+'</h2>'+
       '<div class="wf-metrics"><b>'+completed+' of '+applicable+' verified</b><span>'+(applicable-completed)+' open</span><span>'+excluded+' conditional or inapplicable</span></div>'+
@@ -108,7 +110,7 @@ const ProjectDevelopment = (() => {
       (report.stale?'<p class="warnings">Showing the last saved inventory.</p>':'')+
       '<details><summary>Workspace and guide</summary><code>'+esc(current.path)+'</code><code>'+esc(report.guide)+'</code>'+
       (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+'</details>'+
-      searchRecord(current.steps[paper?'4a.2':'4a'])+'</div>'+legend()+summary+
+      searchRecord(current.steps[paper?'4a.2':'4a'])+'</div>'+approval+legend()+summary+
       '<section class="panel wf-history"><h2>Pass history</h2><div id="wf-history">'+passHistory(history)+'</div></section>'+
       '<form id="wf-form"><div class="panel wf-picker"><h2>Workflow steps</h2><div class="wf-actions">'+
       '<label><input type="checkbox" id="wf-open"> Show only open steps</label><button type="button" id="wf-clear">Clear selection</button>'+

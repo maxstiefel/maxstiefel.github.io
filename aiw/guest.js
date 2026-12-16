@@ -57,13 +57,13 @@ function modelStageGuide() {
 function modelStageBadge(model){
   const index=modelStages.findIndex(([key])=>key===model.status);
   const gate={G0:"scope approval",G1:"methodology review",G2:"validation sign-off",G3:"release approval"}[model.gate];
-  const meteorology=model.roadmapProduct==='High-Resolution Meteorological' || (!model.roadmapProduct && (model.trackerId==='P-12' || model.id==='wind'));
-  const parentName=meteorology?'High-resolution meteorology program':model.roadmapProduct || 'Parent program';
-  const parent=model.roadmapStatus&&model.roadmapStatus!==model.status?parentName+' stage · '+stageLabel(model.roadmapStatus):'';
-  const approval=parent && model.roadmapStatus==='scoping' && model.gate==='G0'
-    ? 'The program is defining its geography, deliverables, and acceptance criteria. G0 records Nicole and Cal’s approval of that scope.' : '';
+  const meteorology=model.roadmapProduct==='High-Resolution Meteorological' || model.trackerId==='P-12';
+  const parent=meteorology && model.gate==='G0' ? 'Shared scope for the high-resolution weather models' :
+    model.roadmapStatus&&model.roadmapStatus!==model.status?(model.roadmapProduct || 'Parent program')+' · '+stageLabel(model.roadmapStatus):'';
+  const approval=gate?'Next approval · '+model.gate+' '+gate:
+    (model.programReview && model.programReview.state!=='later'?'Approval record needs checking':'');
   return (index===-1?pill(stageLabel(model.status)):pill('Stage '+(index+1)+' of 5 · '+modelStages[index][1]))+
-    ([parent,gate?(parent?'Program approval pending · ':'Next approval · ')+model.gate+' '+gate:'',approval].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(''));
+    ([approval,parent].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(' '));
 }
 
 function developmentModels(models,snapshot=data) {
@@ -80,6 +80,7 @@ function developmentModels(models,snapshot=data) {
     }[m.id];
     const ready = m.methodology || m.steps?.["3"]?.status==="complete";
     return {id:m.id,name:m.name,foundations:m.foundations,relatedReading:m.relatedReading,setup:true,group:"climatecheck",papers:[],questions:[],baseline:product?.id,
+      gate:m.gate,roadmapStatus:m.roadmapStatus,roadmapProduct:m.roadmapProduct,programReview:m.programReview,
       status:ready?"development":"scoping",summary:summary || product?.description || "The team is defining the input data, intended outputs, and tests for this model.",
       phase:ready?"Initial methodology drafted":"Defining scope"};
   });

@@ -236,7 +236,9 @@ window.ReviewerOwner = (() => {
   function editionCheck(doc,checks) {
     if(doc?.kind!=="manuscript" || !doc.id?.startsWith("article/"))return "";
     const key=doc.id.slice(8),row=checks?.[key];
-    if(!row)return "";
+    const run=/^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(key)
+      ?'<button type="button" data-final-review="'+html(key)+'">Final review pass</button>':"";
+    if(!row)return run;
     const checked=Date.parse(row.checkedAt),fresh=checked<=Date.now()+60000&&Date.now()-checked<86400000;
     const state=!fresh&&row.status!=="incomplete"?"unverified":row.status;
     const labels={matches:"Files match the checked edition",review:"New evidence to review",stale:"Manuscript changes to reconcile",incomplete:"File checks incomplete",unverified:"Recheck pending"};
@@ -244,12 +246,113 @@ window.ReviewerOwner = (() => {
     const notes=(row.notes||[]).map(note=>'<p>'+html(note)+'</p>').join("");
     const ext=["pdf","html"].includes(row.format)?row.format.toUpperCase():"";
     const preview=(part,text)=>'<button type="button" class="secondary" data-copy-subject="'+html(key)+'" data-copy-date="'+html(row.edition)+'" data-copy-part="'+part+'">'+text+'</button>';
-    return '<aside class="edition-check" data-check="'+html(state)+'"><div><strong>Private discussion copy</strong>'+
+    return run+'<aside class="edition-check" data-check="'+html(state)+'"><div><strong>Private discussion copy</strong>'+
       '<span>'+html(caption)+'</span>'+notes+'<small>'+
       (row.edition?'Edition '+html(row.edition)+' · ':'')+(Number.isFinite(checked)?'Checked '+html(new Date(checked).toLocaleString())+' · ':'')+
       'Separate from the live manuscript and invitations.</small></div>'+
       (row.edition&&ext&&state!=="incomplete"?preview("main",(row.original?"View manuscript ":"View discussion ")+ext)+
         (row.original&&row.supplement?preview("supplement","View supplement PDF"):""):"")+'</aside>';
+  }
+  function reviewResult(main,subject,job) {
+    const r=job.review, title=subject.split("/")[1]+"-"+job.cycle.slice(0,8);
+    const layout=node("section",undefined,"flow");
+    main.append(layout);
+    layout.append(node("h3","Proposed contribution"),node("p",r.contribution),
+      node("h3","Strongest competing interpretation"),node("p",r.counterargument));
+    if(r.blockers.length){
+      const ul=node("ul");
+      r.blockers.forEach(text=>ul.append(node("li",text)));
+      layout.append(node("h3","Before circulating"),ul);
+    }
+    layout.append(node("h3","Next action"),node("p",r.next_action));
+    const section=(label,open=false)=>{
+      const group=node("details");group.open=open;
+      const summary=node("summary",label);summary.style.cssText="cursor:pointer;font-weight:650;padding:.6rem 0";
+      group.append(summary);layout.append(group);return group;
+    };
+    const labels={argument:"Scientific argument",methods:"Methods and results",references:"References",
+      exhibits:"Figures, maps, and tables",voice:"Writing",supplement:"Supplement",proof:"Rendered pages"};
+    const checklist=section("Evidence and outstanding checks",true);
+    const lines=[r.contribution,r.counterargument,...r.blockers,r.next_action];
+    for(const [k,c] of Object.entries(r.checks)){
+      const name=labels[k]+" · "+({checked:"Assessed",inapplicable:"Not applicable",unverified:"Needs verification"}[c.status]);
+      checklist.append(node("strong",name),node("p",c.evidence));
+      lines.push(name,c.evidence);
+    }
+    const showEdits=(edits,name)=>{
+      const group=section(name+" ("+edits.length+")");
+      const notes=[];
+      for(const e of edits){
+        const loc=e.source+(e.supplement?" · "+e.supplement:"");
+        const a=node("p"),b=node("p");
+        a.append(node("del",e.before));b.append(node("ins",e.after));
+        group.append(node("strong",loc),a,b,node("p",e.reason));
+        notes.push(loc,"Original\n"+e.before,"Proposal\n"+e.after,e.reason);
+      }
+      if(!edits.length)group.append(node("p","None recorded."));
+      lines.push(name,...notes);
+    };
+    showEdits(r.preserved,"Proposed edits and preserved originals");
+    if(r.unresolved.length)showEdits(r.unresolved,"Unmatched passages left unchanged");
+    const sources=section("Revised copy and companion files");
+    sources.append(node("p","These are private reading copies. Check any methods, references, and proposed figures against the evidence, then render the selected version before sharing."));
+    for(const [name,text] of Object.entries(r.proposed)){
+      const box=node("details");box.append(node("summary",name));
+      const file=node("pre",text);
+      file.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto;padding:1rem;line-height:1.55";
+      box.append(file);sources.append(box);
+      lines.push("Proposed copy · "+name,text);
+    }
+    layout.append(button("Download proposal and supplement",()=>download(title+"-private-review.txt",
+      ["Private proposal · "+subject,job.cycle,job.model+" · "+job.effort,...lines].join("\n\n"),"text/plain;charset=utf-8")));
+  }
+  async function finalPass(doc,subject){
+    const dlg=ownerDialog("Final review pass","private-final-review");
+    dlg.style.maxWidth="min(48rem,96vw)";dlg.style.overflowWrap="anywhere";
+    const main=node("section",undefined,"flow"),status=node("p","","meta");
+    status.setAttribute("role","status");dlg.append(node("h2",doc.title),status,main);
+    const ownerKey=context.key;
+    let job={};
+    async function load(action="state"){
+      main.replaceChildren();status.textContent="Checking this manuscript…";
+      try{
+        const packet={action:"final."+action,subject};
+        if(action!=="state")Object.assign(packet,{version:job.version,ticket:job.ticket||""});
+        const current=await ObservatoryOwnerCommand(packet);
+        if(!dlg.open||context.key!==ownerKey)return;
+        job=current;
+        const states={queued:"Queued for this project’s next eligible turn.",running:"Review in progress.",
+          failed:"This pass ended without a verified package.",stale:"The manuscript changed before the pass could start.",
+          canceled:"Request withdrawn.",available:"Private proposal available. Max’s approval and a final proof are still required."};
+        status.textContent=(states[job.state]||"Private · Only you can request and open this pass.")+
+          (job.model?" · "+job.model+" · "+job.effort+" reasoning":"")+
+          (job.updated?" · "+new Date(job.updated).toLocaleString():"");
+        if(!job.current)main.append(node("strong","The manuscript has changed since this request. Keep these editions separate."));
+        if(job.review){reviewResult(main,subject,job);return;}
+        if(job.state==="available"){
+          main.append(node("p",job.edits+" proposed edits · "+job.unmatched+" unmatched edits · "+job.gaps+" issues or unchecked items"),
+            button("Open private proposal",()=>load("read")));
+        }
+        if(job.state==="queued"||job.state==="running"){
+          main.append(node("p","The AIW checks the subscription allowance and current project first. You can close this window and return to Final review pass for the result."),
+            button("Refresh status",()=>load()));
+          if(job.state==="queued")main.append(button("Withdraw request",()=>load("cancel")));
+          return;
+        }
+        main.append(node("h3","What this pass checks"),
+          node("p","The strongest argument and its limits, scientific evidence, citations, figures, maps, tables, and prose. Exact edits go into a separate copy. A supplement preserves the original passages."),
+          node("p","Uses the top complex-reasoning model on an eligible included subscription at its highest supported effort. Academic OpenAI is normally first. Paid credits stay off."),
+          node("p","The working manuscript, reviewer editions, and invitations stay unchanged. Graphics that need rebuilding are flagged for follow-up."));
+        const pinned=node("details");pinned.append(node("summary","Working files ("+job.files.length+")"));
+        job.files.forEach(name=>pinned.append(node("p",name,"meta")));
+        main.append(pinned,button(job.state==="available"?"Request another pass":"Request final pass",()=>load("request")));
+      }catch(err){
+        if(!dlg.open)return;
+        status.textContent=err.message||"Unable to check this manuscript.";
+        main.append(button("Refresh status",()=>load()));
+      }
+    }
+    await load();
   }
   async function showReadingCopy(doc,subject,edition,part) {
     const supplement=part==="supplement";
@@ -430,6 +533,13 @@ window.ReviewerOwner = (() => {
     context=options;
     if(listener)return;listener=true;
     document.addEventListener("click",e=>{
+      const pass=e.target.closest("[data-final-review]");
+      if(pass){
+        const subject=pass.dataset.finalReview;
+        const doc=context.docs.find(d=>d.kind==="manuscript"&&d.id==="article/"+subject);
+        if(doc&&context.key)finalPass(doc,subject);
+        return;
+      }
       const copy=e.target.closest("[data-copy-subject]");
       if(copy){
         const subject=copy.dataset.copySubject;

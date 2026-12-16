@@ -1,0 +1,67 @@
+button.reviewer-tour-open {
+  display:inline-flex; align-items:center; justify-content:center; gap:.5rem;
+  min-height:44px; max-width:100%; padding:.45rem .8rem;
+  border:1px solid #99b7a9; border-radius:.55rem;
+  background:#f1f8f4; color:#165944; font:600 .9rem/1.3 system-ui,sans-serif;
+  cursor:pointer;
+}
+button.reviewer-tour-open::before {
+  content:"?"; border:1.5px solid currentColor; border-radius:100%;
+  display:inline-grid; place-items:center; flex:none;
+  height:1.125rem; width:1.125rem; font-size:.82rem; font-weight:700;
+}
+.heading button.reviewer-tour-open {margin-top:.85rem}
+#portfolio-nav .reviewer-tour-open {
+  background:transparent; color:#e1edea; border-color:#60887c; margin:.35rem 0;
+  justify-content:flex-start; text-align:left; padding:.5rem .65rem; gap:.5rem;
+}
+#portfolio-nav .reviewer-tour-open:hover {background:#29504e}
+dialog.reviewer-tour {
+  width:min(34rem,94vw); max-width:94vw; max-height:92vh; max-height:92dvh;
+  overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+  color:#163b32; background:#fff; padding:clamp(.95rem,4vw,1.75rem);
+  border:1px solid #cfddd7; border-radius:1.2rem; box-shadow:0 24px 90px #14382f42;
+  text-align:left; font:1rem/1.52 system-ui,sans-serif;
+}
+dialog.reviewer-tour::backdrop {background:#112e29a8}
+.reviewer-tour .rt-top,.reviewer-tour .rt-bottom {
+  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.5rem;
+  color:#3e655a; font-size:.875rem; font-weight:600;
+}
+.reviewer-tour .rt-bottom {margin-top:1.2rem}
+.reviewer-tour .rt-top span {letter-spacing:.025em}
+.reviewer-tour button {
+  min-height:44px; max-width:100%; padding:.48rem .88rem; border:1px solid #afc7bc;
+  font:600 .9rem/1.35 system-ui,sans-serif; white-space:normal; cursor:pointer;
+  background:#fff; color:#185344; border-radius:.6rem;
+}
+.reviewer-tour button:disabled {cursor:default; color:#697a75; background:#f2f5f4}
+.reviewer-tour button:hover:enabled {background:#e5f2e9}
+.reviewer-tour button.rt-next {color:white; background:#14523e; border-color:#14523e}
+.reviewer-tour button.rt-next:hover {background:#0c412f}
+.reviewer-tour button:focus-visible,.reviewer-tour-open:focus-visible {outline:3px solid #c88d19;outline-offset:2px}
+.reviewer-tour .rt-progress {display:flex; gap:.4rem; padding:0; margin:0; list-style:none}
+.reviewer-tour .rt-progress li {flex:1; padding:0; margin:0}
+.reviewer-tour .rt-progress button {display:block; width:100%; padding:0; border:0; background:none}
+.reviewer-tour .rt-progress button::after {display:block; content:""; border-radius:2rem; height:5px; background:#d9e4de}
+.reviewer-tour .rt-progress .rt-past::after {background:#85b7a1}
+.reviewer-tour .rt-progress button[aria-current=step]::after {background:#135843}
+.reviewer-tour h2 {margin:.2rem 0 .7rem; font:normal clamp(1.5rem,5vw,2rem)/1.1 Georgia,serif; letter-spacing:-.02em}
+.reviewer-tour h2:focus {outline:none}
+.reviewer-tour p {margin:0; font-size:1rem; line-height:1.56; color:#304c45}
+.reviewer-tour .rt-stage {
+  margin-top:1rem; background:#f0f7f2; padding:clamp(.8rem,3vw,1.15rem);
+  border:1px solid #d2e3d7; border-radius:.85rem;
+}
+.reviewer-tour .rt-stage strong {font-size:.8rem; color:#25674e; letter-spacing:.01em}
+.reviewer-tour .rt-stage p {margin:.4rem 0 .7rem; font:1.13rem/1.45 Georgia,serif; color:#133a2e}
+.reviewer-tour .rt-stage .rt-result {
+  margin:.8rem 0 0; padding-top:.8rem; border-top:1px solid #c1d6c9;
+  font:.94rem/1.52 system-ui,sans-serif;
+}
+@media(max-width:420px) {
+  .reviewer-tour button {padding:.4rem .65rem}
+  #portfolio-nav .reviewer-tour-open {padding:.38rem; font-size:.84rem; gap:.32rem}
+  .reviewer-tour .rt-top span {max-width:65%}
+  .reviewer-tour .rt-bottom {position:sticky; bottom:-.95rem; background:white; padding-block:.6rem; margin-bottom:-.55rem}
+}

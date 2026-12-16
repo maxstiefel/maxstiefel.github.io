@@ -19,11 +19,31 @@
 #offline-views{display:flex;gap:.45rem;margin:.7rem 0}#offline-views button[aria-pressed=true]{background:#155e5a;color:white}
 #offline-pdf{padding:0;overflow:hidden;background:#e9eeeb}#offline-pdf .tools{padding:.55rem .85rem;background:#fff}
 #offline-pdf a{color:#155a4e;font-weight:600}#offline-pdf iframe{width:100%;height:76vh;border:0;display:block}
+#offline-tutorial{padding:.35rem 1rem;margin:.65rem 0;background:#f1f8f4;border:1px solid #bfd9ca;border-radius:.7rem}
+#offline-tutorial summary{padding:.6rem 0;color:#165944;cursor:pointer;font-weight:630}
+#offline-tutorial details{border-top:1px solid #c9ded1}
+#offline-tutorial p{margin:.2rem 0 .9rem}
+#offline-tutorial summary:focus-visible{outline:3px solid #26816c;outline-offset:2px}
 </style></head><body><header>AIW Observatory · Private review</header><main>
 <section id="gate"><h1>Open your review copy</h1><p>Use the separate key supplied with this document.</p>
 <label>Reviewer key<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
 <div class="tools"><button id="unlock" type="button" class="strong">Open document</button><label class="file">Load key file <input id="keyfile" type="file" accept=".txt,text/plain"></label></div></section>
-<div id="workspace" hidden><section><h1 id="title"></h1><div id="offline-views" role="group" aria-label="Document view" hidden><button type="button" id="offline-pages">PDF pages</button><button type="button" id="offline-text">Working text and feedback</button></div><p id="instructions"></p><div id="review-fields">
+<div id="workspace" hidden><section><h1 id="title"></h1>
+<details id="offline-tutorial">
+  <summary>Reviewer tutorial · Offline copy</summary>
+  <p>Only you can see feedback in this file. It stays on this device until you return it.</p>
+  <details><summary>1. Find a passage</summary>
+    <p>If you see PDF pages, choose <b>Working text and feedback</b>. Enter your name and choose <b>Go to section</b>. Where available, <b>Ask a question</b> searches this copy immediately without tokens. AI requests need a live invitation.</p>
+  </details>
+  <details><summary>2. Write a useful comment</summary>
+    <p>Choose <b>Add comment</b> or <b>Suggest edit or comment</b> beside a passage. If you can edit the text, check <b>Suggest a text replacement</b> and revise the proposed passage.</p>
+    <p>For example, instead of “This figure is unclear,” try “In Figure 2, which line shows the observations? Could we label it directly?”</p>
+  </details>
+  <details><summary>3. Return your feedback</summary>
+    <p>Choose <b>Show my suggestions only</b> to check your work. Select <b>Download feedback file</b> before closing the page. Return the encrypted <b>.aiwreview</b> file to your inviter through the agreed private channel. Keep the key separate.</p>
+  </details>
+</details>
+<div id="offline-views" role="group" aria-label="Document view" hidden><button type="button" id="offline-pages">PDF pages</button><button type="button" id="offline-text">Working text and feedback</button></div><p id="instructions"></p><div id="review-fields">
 <label>Your name<input id="author" type="text" maxlength="120" autocomplete="name"></label>
 <div class="tools"><label>Go to section <select id="sections"><option value="">Choose a heading</option></select></label>
 <label><input id="only" type="checkbox"> Show my suggestions only</label>
