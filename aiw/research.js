@@ -270,6 +270,45 @@ function comparisonPanel(p) {
     (groups.length>1?selectList("Compare","data-compare-choice",ordered.map(g=>g.title)):"")+
     '<div aria-live="polite">'+ordered.map(chart).join("")+'</div></section>';
 }
+function depthGrid(p) {
+  const d=p.depthDiagnostic;
+  if(p.id!=="flood"||d?.cells?.length!==24||d.all?.n!==114||d.all.mae!==0.762||d.floor!==0.604)return "";
+  const tile=(v,i)=>{
+    if(!v)return '<span class="dry-slot" aria-hidden="true"></span>';
+    const west=(959-i%8)/10,south=(298-Math.floor(i/8))/10;
+    const where=west.toFixed(1)+"–"+(west-.1).toFixed(1)+"°W · "+south.toFixed(1)+"–"+(south+.1).toFixed(1)+"°N";
+    const message=where+" · "+v.n+" marks. Average error "+v.mae.toFixed(3)+" m. Too deep at "+v.deep+" of "+v.n+" marks. This block accounts for "+v.share+"% of total absolute error.";
+    const cm=Math.round(v.mae*100);
+    const band=cm<=50?0:cm<=100?1:cm<=150?2:3;
+    return '<button type="button" class="depth-band-'+band+'" data-depth-tile="'+i+'" aria-label="'+esc(message)+'" aria-pressed="false">'+Math.round(v.mae*100)+'</button>';
+  };
+  const bars=[[d.focus,"Two adjoining blocks"],[d.rest,"Rest of the pilot"],[d.all,"All surveyed locations"]].map(([v,label])=>
+    '<div class="depth-row"><span>'+label+' · '+v.n+' marks</span><strong>'+v.mae.toFixed(3)+' m</strong>'+
+    '<div><i style="width:'+Math.min(100,v.mae/1.5*100).toFixed(2)+'%"></i></div></div>').join("");
+  return '<section class="panel depth-study"><div class="eyebrow">Buffalo Bayou · Houston · Hurricane Harvey, 2017</div>'+
+    '<h2>Where did the model miss the water depth?</h2><p>Two adjoining blocks accounted for <strong>'+d.focus.share+
+    '% of the total error</strong> across just '+d.focus.n+' of '+d.all.n+' marks. The model put the water too deep at '+d.focus.deep+' of those '+d.focus.n+' locations.</p>'+
+    '<div class="depth-layout"><div><h3>Average error in centimeters</h3>'+
+    '<div class="depth-axis"><span>95.9°W</span><span>North ↑</span><span>95.1°W</span></div>'+
+    '<div class="depth-tiles" role="group" aria-label="Average absolute depth error by survey block">'+d.cells.map(tile).join("")+'</div>'+
+    '<div class="depth-legend">'+['0–50','51–100','101–150','Over 150'].map((v,i)=>'<span><i class="depth-band-'+i+'"></i>'+v+'</span>').join("")+'</div>'+
+    '<p class="meta">Each block spans 0.1° of latitude and longitude. Blank blocks have fewer than five marks. All marks count in the totals.</p>'+
+    '<p data-depth-detail aria-live="polite">Select a colored block to see its survey count and error. The two outlined blocks are the focus of this check.</p></div>'+
+    '<div><h3>Average error in meters</h3>'+bars+'<p class="meta">The vertical line marks the 0.50 m target. The averages count errors in either direction.</p>'+
+    '<details><summary>Would adding more water solve it?</summary><p>No. Even if every underestimate disappeared, keeping the overestimates would leave an average error of '+d.floor.toFixed(3)+' m. Check whether blocked drainage or an outlet constraint caused water to back up.</p></details></div></div>'+
+    '<p class="meta">We selected the two blocks after examining the results. This diagnostic reuses 114 surveyed depths from the rainfall replay. The earlier design-storm comparison used 144 marks. A new event is needed to test whether the pattern recurs.</p></section>';
+}
+function wireDepthGrid(root) {
+  const detail=root.querySelector("[data-depth-detail]");
+  if(!detail)return;
+  const buttons=root.querySelectorAll("[data-depth-tile]");
+  for(const button of buttons){
+    button.onclick=()=>{
+      for(const other of buttons)other.setAttribute("aria-pressed",String(button===other));
+      detail.textContent=button.getAttribute("aria-label");
+    };
+  }
+}
 function validationReport(p) {
   const g = p.modelGuide || {},
     rs = p.validation || [],
@@ -278,7 +317,7 @@ function validationReport(p) {
     '<div class="validation-report" data-model="' +
     esc(p.id) +
     '">' +
-    validationLead(p) + exhibitButtons(p) + comparisonPanel(p) +
+    validationLead(p) + depthGrid(p) + exhibitButtons(p) + comparisonPanel(p) +
     (p.validationSummary?.length ? '<section class="interpretation"><h3>How the model performed</h3>'+p.validationSummary.map(r=>'<h4>'+esc(r.title)+'</h4><p>'+esc(r.text)+'</p>').join('')+'</section>' : g.synthesis
       ? '<div class="interpretation"><h3>What the checks show</h3><p>' +
         esc(g.synthesis) +
@@ -347,6 +386,7 @@ function wireResearchViews() {
     sync();
   });
   document.querySelectorAll(".validation-report").forEach(root=>{
+    wireDepthGrid(root);
     const choice=root.querySelector("[data-compare-choice]");
     if(choice)choice.onchange=()=>root.querySelectorAll("[data-comparison]").forEach(panel=>panel.hidden=Number(panel.dataset.comparison)!==choice.selectedIndex);
     const field=root.querySelector("[data-check-search]");
@@ -785,7 +825,19 @@ function turnAllocationPanel(allocation, projects = []) {
   if (!allocation) return html + '<p class="empty">A verified count from the Studio scheduler is unavailable for this snapshot.</p></section>';
   const portfolios = allocation.portfolios;
   const total = portfolios.academic.sent + portfolios.climatecheck.sent;
-  html += '<div class="tablewrap"><table class="evidence-table"><thead><tr><th>AIW</th><th>Dispatches</th><th>Share of dispatches</th><th>Reserved</th></tr></thead><tbody>';
+  const day = allocation.lastDay;
+  if(day && ["climatecheck","academic"].every(host=>["sent","completed"].every(k=>{
+    const n=day.portfolios?.[host]?.[k];return Number.isSafeInteger(n)&&n>=0;
+  }))){
+    html+='<h3>Calls started in the last 24 hours</h3><div class="tablewrap"><table class="evidence-table"><thead><tr><th>AIW</th><th>Completed</th><th>Awaiting receipt</th></tr></thead><tbody>';
+    for(const host of ["climatecheck","academic"]){
+      const row=day.portfolios[host];
+      html+='<tr><th scope="row">'+esc(usageHost(host))+'</th><td>'+row.completed+'</td><td>'+row.sent+'</td></tr>';
+    }
+    html+='</tbody></table></div><p class="meta">Through '+esc(time(day.observedAt))+
+      '. Completion means the provider call ended. A call can cover research, setup, a review, or session compression. See the research outcomes below for what changed.</p>';
+  }
+  html += '<h3>Weekly allocation</h3><div class="tablewrap"><table class="evidence-table"><thead><tr><th>AIW</th><th>Dispatches</th><th>Share of dispatches</th><th>Reserved</th></tr></thead><tbody>';
   for (const host of ["climatecheck","academic"]) {
     const row = portfolios[host];
     html += '<tr><th>' + esc(usageHost(host)) + '</th><td>' + esc(row.sent) + '</td><td>' +
