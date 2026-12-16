@@ -20,6 +20,21 @@ const ProjectDevelopment = (() => {
     if (row?.status==="blocked") return "Blocked";
     return label(row?.status || "open");
   }
+  const definitions = {
+    "Verified complete":"The specific guide check has supported evidence. This does not approve a release or establish that an automated research call ran.",
+    "Evidence available":"A relevant file exists. Verify its scope, version, and contents against this step’s completion check.",
+    "In progress":"Work has started. The remaining tests or deliverables are still open.",
+    "Partial":"The paper has completed part of the check. Review the remaining requirements below.",
+    "Pending":"The paper has not recorded completion. Check prerequisites before starting.",
+    "Queued":"The request is registered and awaits an eligible worker.",
+    "Awaiting author":"An author decision or authorization is required. Independent work can continue.",
+    "Blocked":"The project identified a specific dependency. Resolve it and repeat the affected check.",
+    "Conditional":"Only needed when the named event occurs. Excluded from routine development.",
+    "Not applicable":"The check does not apply to this project or edition.",
+    "Evidence unavailable":"A file or scoped assessment could not be verified. Reconcile existing work first.",
+    "No completion recorded":"No assessment is on record for this step."
+  };
+  const legend='<details class="panel workflow-audit"><summary>What do these statuses mean?</summary><dl>'+Object.entries(definitions).map(([name,meaning])=>'<dt><strong>'+esc(name)+'</strong></dt><dd>'+esc(meaning)+'</dd>').join("")+'</dl><p>Owner-selected repeat passes remain available. Automatic audits skip manual session setup, external delivery, and event-only work.</p></details>';
   function workflow(data, id, group="climatecheck") {
     const paper = group==="academic";
     const report = (paper ? data.articleWorkflow : data.modelDevelopmentWorkflow) || {};
@@ -53,10 +68,13 @@ const ProjectDevelopment = (() => {
       const text = stepLabel(row);
       const isOpen = !["complete","not_applicable"].includes(row.status) && !row.conditional && row.disposition!=="conditional";
       const refs = row.references?.length ? row.references : [row.evidence].filter(Boolean);
-      const name = step.id+". "+step.name;
+      const name = step.id+". "+(paper && step.id==="4a.2"?"Run research and verify the returned report":step.name);
       return '<div class="wf-step" data-open="'+isOpen+'"><label><input type="checkbox" name="step" value="'+esc(step.id)+
         '" aria-label="Select '+esc(name)+'"></label><details><summary><strong>'+esc(name)+'</strong><span data-state="'+
         esc(row.status || 'open')+'">'+esc(text)+'</span></summary><div>'+
+        '<p>'+esc(definitions[text]||text)+'</p>'+
+        (row.event?'<p><strong>When needed</strong> · '+esc(row.event)+'</p>':'')+
+        (row.status==='complete' && (paper?['4a.2','4g.2','4h.2']:['4a','5','6a']).includes(step.id)?'<p>'+esc(paper?(row.automated?'Execution verified from the academic AIW receipt.':'Existing report verified. Automated execution has not been established.'):'Dedicated AIW report matched the Studio receipt.')+'</p>':'')+
         (step.check?'<h4>Completion check</h4><p>'+esc(step.check)+'</p>':'')+
         (row.note?'<h4>Current assessment</h4><p>'+esc(row.note)+'</p>':'')+
         (refs.length?'<h4>Supporting files</h4>'+refs.map(ref=>'<code>'+esc(ref)+'</code>').join(""):'')+
@@ -72,7 +90,7 @@ const ProjectDevelopment = (() => {
       '<small>'+esc(scope)+' · '+esc(time(report.checkedAt))+'</small>'+
       (report.stale?'<p class="warnings">Showing the last saved inventory.</p>':'')+
       '<details><summary>Workspace and guide</summary><code>'+esc(current.path)+'</code><code>'+esc(report.guide)+'</code>'+
-      (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+'</details></div>'+summary+
+      (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+'</details></div>'+legend+summary+
       '<section class="panel wf-history"><h2>Pass history</h2><div id="wf-history">'+passHistory(history)+'</div></section>'+
       '<form id="wf-form"><div class="panel wf-picker"><h2>Workflow steps</h2><div class="wf-actions">'+
       '<label><input type="checkbox" id="wf-open"> Show only open steps</label><button type="button" id="wf-clear">Clear selection</button>'+

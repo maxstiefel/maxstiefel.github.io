@@ -79,7 +79,7 @@ function developmentModels(models,snapshot=data) {
       drought:"Compare several measures of drought severity and duration across regions, seasons, and accumulation periods."
     }[m.id];
     const ready = m.methodology || m.steps?.["3"]?.status==="complete";
-    return {id:m.id,name:m.name,setup:true,group:"climatecheck",papers:[],questions:[],baseline:product?.id,
+    return {id:m.id,name:m.name,foundations:m.foundations,relatedReading:m.relatedReading,setup:true,group:"climatecheck",papers:[],questions:[],baseline:product?.id,
       status:ready?"development":"scoping",summary:summary || product?.description || "The team is defining the input data, intended outputs, and tests for this model.",
       phase:ready?"Initial methodology drafted":"Defining scope"};
   });
@@ -215,6 +215,7 @@ function guestRoute(g,id,tab) {
       (model.roadmapStatus && model.roadmapStatus!==model.status?'<div class="model-stage-note">'+modelStageBadge(model)+'</div>':'')+
       (selected==="validation"?evidence(model,"validation")+guideBriefLinks(model):guideBriefLinks(model)+modelGuide(model));
   }else main.innerHTML=heading("ClimateCheck","Models","Explore model development, input datasets, and validation results.")+modelDirectory(rows("climatecheck"));
+  if(g==="climatecheck" && model)main.insertAdjacentHTML("beforeend",ReadingInbox.context(model,tab,true));
   const doc=data.reviewDocuments.find(x=>x.id===(g==="methods"?"methods":model?"model/"+model.id:""));
   if(doc){
     const actions=document.createElement("div");

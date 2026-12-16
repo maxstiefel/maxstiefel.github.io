@@ -16,6 +16,7 @@ const titles = {
   products: "Product library",
   methods: "Methods document",
   inbox: "Decision inbox",
+  reading: "Reading inbox",
   tasks: "Task inbox",
   usage: "LLM usage",
   reviews: "AIW reviews",
@@ -29,6 +30,7 @@ const descriptions = {
   academic: "Article development, research findings, and manuscript abstracts.",
 };
 const shapes = {
+  reading: '<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9h4m-4 4h4m6-4h4m-4 4h4"/>',
   "article-workflow": '<path d="M14 3H4v18h16v-8M7 8h5m-5 4h3m-3 4h4m2-5 6-7 2 2-6 7-3 1z"/>',
   "shared-research": '<circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/>',
   "model-workflow": '<path d="M4 4h5v5H4zm11 5h5v5h-5zM4 16h5v5H4zM9 6h3v5h3m2 3v4H9"/>',
@@ -103,6 +105,7 @@ function questions(p) {
 }
 function refreshInboxCounts() {
   if (climateGuest) return;
+  if($("#reading-count"))$("#reading-count").textContent=data?ReadingInbox.count(data.readingInbox):"";
   $("#inbox-count").textContent = data ? allQuestions().length : "";
   $("#task-count").textContent = data ? TaskInbox.collect({projects:records(),questions,reviewDocuments:data.reviewDocuments,reviewActivity:data.reviewActivity,href}).length : "";
 }
@@ -444,6 +447,7 @@ function paper(a,p) {
     esc(a.title) +
     "</h3>" +
     (articleMetadata(doc?.articleMetadata)?.outerHTML || "") +
+    '<p><a href="'+href("reading",p.id+"/"+a.id)+'">Reading inbox for this paper</a></p>'+
     '<p><a href="'+href("article-workflow",p.id+"/"+a.id)+'">Article workflow and new passes</a></p>' +
     (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare academic review</button></div>':"") +
     pill(a.abstractKind || "Abstract", "plum") +
@@ -937,6 +941,7 @@ function route() {
     : g === "restart" ? '<section id="restart-controls"></section>'
     : g === "compute" ? '<section id="compute-usage"></section>'
     : g === "maintenance" ? AIMaintenance.panel()
+    : g === "reading" ? heading("Workspace","Reading inbox","Papers from the past ten years, ranked by topic fit, recency, and citations per year. Fewer than five unread papers triggers another search. Citation counts vary by index.")+'<section class="panel" id="reading-inbox"></section>'
     : g === "tasks" ? TaskInbox.render({projects: records(), questions, reviewDocuments: data.reviewDocuments, reviewActivity: data.reviewActivity, systems: data.systems, group: id, href})
     : g === "previews" ? AudiencePreviews.panel(data)
     : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{},records()):lockline())
@@ -951,6 +956,7 @@ function route() {
             : p
               ? projectView(p, tab, ref)
               : groupView(g, tab);
+  if(p && g==="climatecheck" && ["progress","guide","explainability","validation","workflow","timing","review",undefined].includes(tab))main.insertAdjacentHTML("beforeend",ReadingInbox.context(p,tab));
   $("#crumb").textContent = p ? p.name : titles[g];
   document.title = (p ? p.name : titles[g]) + " · AIW Observatory";
   document.querySelectorAll("[data-nav]").forEach((a) => {
@@ -1010,6 +1016,7 @@ function route() {
       }
     });
   }
+  if(g==="reading")ReadingInbox.mount($("#reading-inbox"),data.readingInbox||{},id,ObservatoryOwnerCommand,refreshInboxCounts);
   if(g==="token-requests")TokenRequests.mount($("#token-requests"),ObservatoryOwnerCommand);
   if(g==="restart")RestartControls.mount($("#restart-controls"),ObservatoryOwnerCommand);
   if(g==="compute")ComputeUsage.mount($("#compute-usage"));
