@@ -66,7 +66,7 @@ const ProjectDevelopment = (() => {
     const steps = report.stages.map(step=>{
       const row = current.steps[step.id] || {};
       const text = stepLabel(row);
-      const isOpen = !["complete","not_applicable"].includes(row.status) && !row.conditional && row.disposition!=="conditional";
+      const isOpen = !["complete","not_applicable"].includes(row.status) && !row.event && !row.conditional && row.disposition!=="conditional";
       const refs = row.references?.length ? row.references : [row.evidence].filter(Boolean);
       const name = step.id+". "+(paper && step.id==="4a.2"?"Run research and verify the returned report":step.name);
       return '<div class="wf-step" data-open="'+isOpen+'"><label><input type="checkbox" name="step" value="'+esc(step.id)+

@@ -35,6 +35,9 @@ const ReadingInbox=(()=>{
       if(mode==="assets"){
         h+='<p>Check coverage, rights, independence, and processing cost before adopting a resource. The project record tracks actual use.</p>'+
           (p?.foundations||[]).map(x=>'<article><strong>'+esc(x.kind)+' · '+outbound(x.url,x.title)+'</strong><p>'+esc(x.role)+'</p></article>').join("")+
+          (r.inventory?.length?'<details><summary>Project catalogs · '+r.inventory.length+' leads</summary><p>These links come from related project inventories. Check the original record for access terms, current availability, and suitability.</p>'+
+            r.inventory.map(x=>'<article><strong>'+esc(x.kind)+' · '+outbound(x.reference,x.title)+'</strong><p>'+esc(x.origin)+' · '+esc(x.index)+'</p></article>').join("")+'</details>':'')+
+          '<h3>Shared methods, datasets, and code</h3>'+
           (r.materials||[]).map(x=>'<article><strong>'+esc(x.kind)+' · '+esc(x.title)+'</strong><p>'+esc(x.origin)+' · '+outbound(x.reference||"",x.reference||"")+'</p></article>').join("")+
           '<h3>Shared work</h3>'+(r.links||[]).map(l=>'<article>'+l.projects.map(k=>{const peer=records().find(p=>p.id===k);return peer?'<a href="'+href(peer.group,k)+'">'+esc(peer.name)+'</a>':esc(k);}).join(" · ")+'<p>'+esc(l.check)+'</p></article>').join("")+'<a href="#shared-research">Explore shared research</a>';
       }else{
