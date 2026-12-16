@@ -243,27 +243,33 @@ window.ReviewerOwner = (() => {
     const caption=labels[state]||labels.unverified;
     const notes=(row.notes||[]).map(note=>'<p>'+html(note)+'</p>').join("");
     const ext=["pdf","html"].includes(row.format)?row.format.toUpperCase():"";
+    const preview=(part,text)=>'<button type="button" class="secondary" data-copy-subject="'+html(key)+'" data-copy-date="'+html(row.edition)+'" data-copy-part="'+part+'">'+text+'</button>';
     return '<aside class="edition-check" data-check="'+html(state)+'"><div><strong>Private discussion copy</strong>'+
       '<span>'+html(caption)+'</span>'+notes+'<small>'+
       (row.edition?'Edition '+html(row.edition)+' · ':'')+(Number.isFinite(checked)?'Checked '+html(new Date(checked).toLocaleString())+' · ':'')+
       'Separate from the live manuscript and invitations.</small></div>'+
-      (row.edition&&ext&&state!=="incomplete"?'<button type="button" class="secondary" data-copy-subject="'+html(key)+'" data-copy-date="'+html(row.edition)+'">View discussion '+ext+'</button>':'')+'</aside>';
+      (row.edition&&ext&&state!=="incomplete"?preview("main",(row.original?"View manuscript ":"View discussion ")+ext)+
+        (row.original&&row.supplement?preview("supplement","View supplement PDF"):""):"")+'</aside>';
   }
-  async function showReadingCopy(doc,subject,edition) {
-    const dlg=ownerDialog(doc.title,"private-discussion-dialog");
+  async function showReadingCopy(doc,subject,edition,part) {
+    const supplement=part==="supplement";
+    const title=doc.title+(supplement?" · Supplement":"");
+    const dlg=ownerDialog(title,"private-discussion-dialog");
     const status=node("p","Verifying the private copy on the Studio…","meta");
     status.setAttribute("role","status");
     dlg.append(status);
     const ownerKey=context.key;
     try {
-      const result=await ObservatoryOwnerCommand({action:"discussion.read",subject,edition});
+      const request={action:"discussion.read",subject,edition};
+      if(supplement)request.part="supplement";
+      const result=await ObservatoryOwnerCommand(request);
       if(!dlg.open||context.key!==ownerKey)return;
       if(result.edition!==edition||!["pdf","html"].includes(result.format))throw Error("The selected copy changed. Refresh the Observatory.");
       status.textContent="Private discussion copy · "+edition+" · No invitation has been created.";
       const host=node("div");dlg.append(host);
       const bytes=byteArray(result.content);
       if(result.format==="pdf"){
-        const view=window.ObservatoryPDF.mount(host,{title:doc.title,filename:result.filename,bytes});
+        const view=window.ObservatoryPDF.mount(host,{title,filename:result.filename,bytes});
         dlg.addEventListener("close",()=>view.destroy(),{once:true});
       } else {
         const frame=node("iframe");
@@ -428,7 +434,7 @@ window.ReviewerOwner = (() => {
       if(copy){
         const subject=copy.dataset.copySubject;
         const doc=context.docs.find(d=>d.kind==="manuscript"&&d.id==="article/"+subject);
-        if(doc&&context.key)showReadingCopy(doc,subject,copy.dataset.copyDate);
+        if(doc&&context.key)showReadingCopy(doc,subject,copy.dataset.copyDate,copy.dataset.copyPart);
         return;
       }
       const b=e.target.closest("[data-review-document],[data-prepare-academic],[data-manage-feedback],[data-returned-review]"); if(!b)return;
