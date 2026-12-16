@@ -735,6 +735,41 @@ function pacingPanel(window) {
     '<div class="pace-slots">'+opportunities.map(([at,label])=>'<span><b>'+label+'</b> '+(Date.parse(at)<=stamp?'Budget available at last check':'Estimated from '+esc(time(at)))+'</span>').join("")+'</div>'+
     '<p class="meta">Checked '+esc(time(window.observedAt))+'. These are alternative estimates if usage holds steady. Starting either task changes the budget for the other. Inputs and compute must also be ready.</p></section>';
 }
+function researchEstimates(rows,now=Date.now()) {
+  const active=(rows||[]).filter(r=>now-Date.parse(r.observedAt)>=0&&now-Date.parse(r.observedAt)<600000);
+  if(!active.length)return "";
+  return '<section class="panel flow"><h2>When can research start?</h2><p>Both AIWs pace work across the week. Even with weekly capacity left, a request may need to wait for its share of the budget or for the other AIW to take a turn.</p>'+
+    '<div class="pace-slots">'+active.map(r=>{
+      const priceTime=Date.parse(r.earliest);
+      const state=!r.earliest?"No opening in the next 20 minutes at last check":priceTime<=Date.parse(r.observedAt)?"Budget available at last check":priceTime<=now?"Due for another check":"First estimated opening around "+time(r.earliest);
+      return '<span><b>'+esc(r.label)+'</b> '+esc(state)+'<br>'+r.count+' recent research request'+(r.count===1?'':'s')+' · '+esc(r.usedPercent)+'% used this week</span>';
+    }).join('')+'</div><p class="meta">Checked '+esc(time(active[0].observedAt))+'. The scheduler tested recent requests against a copy of the budget. A project can appear on both accounts. Estimates assume unchanged usage. They do not reserve a turn. Input, account, and compute checks still apply.</p></section>';
+}
+function progressComparison(timeline,stamp) {
+  const end=Date.parse(stamp);
+  if(!Number.isFinite(end)||!timeline?.projects?.length)return "";
+  const counts={academic:{},climatecheck:{}};
+  let missing=false;
+  for(const project of timeline.projects) {
+    const total=counts[project.group];
+    if(!total)continue;
+    if(project.coverage!=="complete")missing=true;
+    for(const item of project.events||[]) {
+      const age=end-Date.parse(item.at);
+      if(!(age>=0&&age<86400000))continue;
+      const key=item.action||item.status;
+      total[key]=(total[key]||0)+1;
+    }
+  }
+  const cc=counts.climatecheck,ac=counts.academic;
+  const line=(name,label)=>'<p><strong>'+name+'</strong> · '+label+'</p>';
+  const number=(n,label)=>(n||0)+' '+label+(n===1?'':'s');
+  return '<section class="panel flow"><h2>Research outcomes over 24 hours</h2>'+
+    line('ClimateCheck',number(cc.iteration,'model iteration')+', '+number(cc.setup,'setup result')+', and '+number(cc.maintenance,'maintenance result'))+
+    line('Academic',number(ac['Article advanced'],'article advance')+' and '+number(ac.Prerequisite,'prerequisite result'))+
+    '<p class="meta">Through '+esc(time(stamp))+'. These are timeline entries. A model iteration and an article advance use different checks. Neither the counts nor the dispatch shares measure scientific quality.'+
+    (missing?' Some project histories are incomplete.':'')+'</p></section>';
+}
 function turnAllocationPanel(allocation, projects = []) {
   let html = '<section class="panel flow"><h2>Turns by AIW</h2><p>When both portfolios have eligible work, they alternate turns toward a 50% share each. Near a reset, one can use expiring capacity while the other is idle. Those extra turns appear here and do not reduce its share next week. Each portfolio rotates among its active projects.</p>';
   const models = projects.filter(p => p.group === "climatecheck").length;
@@ -833,7 +868,7 @@ function usagePage() {
   if (!data) return html + lockline();
   const u = data.usage || {},
     accounts = u.accounts || [];
-  html += pacingPanel(u.pacing) + turnAllocationPanel(u.turnAllocation, data.projects) + accountAuditPanel(u.latestAudit) + includedBenefitsPanel(u.includedBenefits);
+  html += researchEstimates(u.researchEstimates) + pacingPanel(u.pacing) + turnAllocationPanel(u.turnAllocation, data.projects) + progressComparison(data.iterationTimeline,data.generatedAt) + accountAuditPanel(u.latestAudit) + includedBenefitsPanel(u.includedBenefits);
   if (!accounts.length)
     return html + '<p class="empty">No provider meter has been verified.</p>';
   html +=

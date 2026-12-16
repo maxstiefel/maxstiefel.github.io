@@ -172,9 +172,11 @@ const ProjectDevelopment = (() => {
   function bindKnowledge(data, command) {
     let items=data.sharedResearch?.items||[];
     const search=document.querySelector("#dev-search"), select=document.querySelector("#dev-kind");
+    const itemId=location.hash.split("/")[1];
+    if(/^[0-9a-f]{64}$/.test(itemId||""))search.value=itemId;
     const changed=()=>{
       const terms=search.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const matches=items.filter(r=>(!select.value||r.kind===select.value)&&terms.every(t=>[r.origin,r.title,r.summary,...(r.tags||[])].join(" ").toLowerCase().includes(t)));
+      const matches=items.filter(r=>(!select.value||r.kind===select.value)&&terms.every(t=>[r.id,r.origin,r.title,r.summary,...(r.tags||[])].join(" ").toLowerCase().includes(t)));
       document.querySelector("#dev-count").textContent=matches.length+" matching record"+(matches.length===1?"":"s");
       document.querySelector("#dev-results").innerHTML=matches.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.origin)+' · '+esc(r.kind)+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(r.summary)+'</p>'+
         (r.recipient?'<p>To '+esc(r.recipient)+'</p>':'')+'<details><summary>Evidence and related work</summary>'+

@@ -215,7 +215,7 @@ function guestRoute(g,id,tab) {
       (model.roadmapStatus && model.roadmapStatus!==model.status?'<div class="model-stage-note">'+modelStageBadge(model)+'</div>':'')+
       (selected==="validation"?evidence(model,"validation")+guideBriefLinks(model):guideBriefLinks(model)+modelGuide(model));
   }else main.innerHTML=heading("ClimateCheck","Models","Explore model development, input datasets, and validation results.")+modelDirectory(rows("climatecheck"));
-  if(g==="climatecheck" && model)main.insertAdjacentHTML("beforeend",ReadingInbox.context(model,tab,true));
+  if(g==="climatecheck" && model)ReadingInbox.place(main,model,tab||"guide",true);
   const doc=data.reviewDocuments.find(x=>x.id===(g==="methods"?"methods":model?"model/"+model.id:""));
   if(doc){
     const actions=document.createElement("div");

@@ -956,7 +956,7 @@ function route() {
             : p
               ? projectView(p, tab, ref)
               : groupView(g, tab);
-  if(p && g==="climatecheck" && ["progress","guide","explainability","validation","workflow","timing","review",undefined].includes(tab))main.insertAdjacentHTML("beforeend",ReadingInbox.context(p,tab));
+  if(p && g==="climatecheck" && ["progress","guide","explainability","validation","workflow","timing","review",undefined].includes(tab))ReadingInbox.place(main,p,tab||"progress");
   $("#crumb").textContent = p ? p.name : titles[g];
   document.title = (p ? p.name : titles[g]) + " · AIW Observatory";
   document.querySelectorAll("[data-nav]").forEach((a) => {
