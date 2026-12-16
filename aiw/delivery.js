@@ -16,7 +16,7 @@ window.DeliveryBoard=(()=>{
   const ordered=rows=>Object.values(rows||{}).filter(open).sort((a,b)=>(a.due||'z').localeCompare(b.due||'z'));
   const changes=b=>Object.values(b?.sources||{}).filter(r=>{const m=b.checks?.[r.id];return m?.changed&&r.seen!==m.digest;});
   function summary(b){
-    const rows=ordered(b?.items), first=rows.find(r=>r.due), count=changes(b).length;
+    const rows=ordered(b?.items).filter(r=>r.status!=='Reminder only'), first=rows.find(r=>r.due), count=changes(b).length;
     if(!first&&!count)return '';
     const due=first?rows.filter(r=>r.due===first.due):[];
     return '<div class="delivery-note">'+(first?'<a href="#deliveries"><span>Next deadline · '+date(first.due)+'</span><strong>'+esc(first.title)+(due.length>1?' and '+(due.length-1)+' more':'')+'</strong><span>'+when(first)+' →</span></a>':'')+
