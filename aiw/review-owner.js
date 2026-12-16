@@ -233,13 +233,54 @@ window.ReviewerOwner = (() => {
   function counts(statuses={}) {
     return Object.entries(statuses).map(([s,n])=>html(n)+" "+html(labels[s]||s)).join(" · ");
   }
-  function directory(docs, activity, projects=[]) {
+  function editionCheck(doc,checks) {
+    if(doc?.kind!=="manuscript" || !doc.id?.startsWith("article/"))return "";
+    const key=doc.id.slice(8),row=checks?.[key];
+    if(!row)return "";
+    const checked=Date.parse(row.checkedAt),fresh=checked<=Date.now()+60000&&Date.now()-checked<86400000;
+    const state=!fresh&&row.status!=="incomplete"?"unverified":row.status;
+    const labels={matches:"Files match the checked edition",review:"New evidence to review",stale:"Manuscript changes to reconcile",incomplete:"File checks incomplete",unverified:"Recheck pending"};
+    const caption=labels[state]||labels.unverified;
+    const notes=(row.notes||[]).map(note=>'<p>'+html(note)+'</p>').join("");
+    const ext=["pdf","html"].includes(row.format)?row.format.toUpperCase():"";
+    return '<aside class="edition-check" data-check="'+html(state)+'"><div><strong>Private discussion copy</strong>'+
+      '<span>'+html(caption)+'</span>'+notes+'<small>'+
+      (row.edition?'Edition '+html(row.edition)+' · ':'')+(Number.isFinite(checked)?'Checked '+html(new Date(checked).toLocaleString())+' · ':'')+
+      'Separate from the live manuscript and invitations.</small></div>'+
+      (row.edition&&ext&&state!=="incomplete"?'<button type="button" class="secondary" data-copy-subject="'+html(key)+'" data-copy-date="'+html(row.edition)+'">View discussion '+ext+'</button>':'')+'</aside>';
+  }
+  async function showReadingCopy(doc,subject,edition) {
+    const dlg=ownerDialog(doc.title,"private-discussion-dialog");
+    const status=node("p","Verifying the private copy on the Studio…","meta");
+    status.setAttribute("role","status");
+    dlg.append(status);
+    const ownerKey=context.key;
+    try {
+      const result=await ObservatoryOwnerCommand({action:"discussion.read",subject,edition});
+      if(!dlg.open||context.key!==ownerKey)return;
+      if(result.edition!==edition||!["pdf","html"].includes(result.format))throw Error("The selected copy changed. Refresh the Observatory.");
+      status.textContent="Private discussion copy · "+edition+" · No invitation has been created.";
+      const host=node("div");dlg.append(host);
+      const bytes=byteArray(result.content);
+      if(result.format==="pdf"){
+        const view=window.ObservatoryPDF.mount(host,{title:doc.title,filename:result.filename,bytes});
+        dlg.addEventListener("close",()=>view.destroy(),{once:true});
+      } else {
+        const frame=node("iframe");
+        frame.setAttribute("sandbox","");frame.referrerPolicy="no-referrer";frame.title=doc.title;
+        frame.style.cssText="width:100%;height:70vh;border:0";
+        frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:; base-uri \'none\'; form-action \'none\'">'+new TextDecoder().decode(bytes);
+        host.append(button("Download HTML",()=>download(result.filename,bytes,"text/html")),frame);
+      }
+    } catch(err) {status.textContent=err.message||"Unable to open the private copy.";}
+  }
+  function directory(docs, activity, projects=[], checks={}) {
     const names=new Map(projects.map(p=>[p.group+"/"+p.id,p.name]));
     return [["manuscript","Working manuscripts"],["model","ClimateCheck models"],["product","Served ClimateCheck products"],["methods","ClimateCheck methods"]].map(([kind,title])=>
       '<section class="panel flow reviewer-directory"><h2>'+title+'</h2><ul>'+docs.filter(d=>d.kind===kind).map(d=>
         '<li><h3>'+html(d.kind==='manuscript'?names.get(d.group+'/'+d.project)||d.project:d.title)+'</h3>'+
         (d.kind==='manuscript'?'<p>'+html(d.title)+'</p>':'')+'<div class="methods-actions">'+ownButtons(d,true)+'</div>'+
-        '<small data-review-count="'+html(d.id)+'">'+counts(activity[d.id])+'</small></li>').join("")+'</ul></section>').join("");
+        editionCheck(d,checks)+'<small data-review-count="'+html(d.id)+'">'+counts(activity[d.id])+'</small></li>').join("")+'</ul></section>').join("");
   }
   async function refreshDirectory() {
     if(!document.querySelector(".reviewer-directory"))return;
@@ -383,6 +424,13 @@ window.ReviewerOwner = (() => {
     context=options;
     if(listener)return;listener=true;
     document.addEventListener("click",e=>{
+      const copy=e.target.closest("[data-copy-subject]");
+      if(copy){
+        const subject=copy.dataset.copySubject;
+        const doc=context.docs.find(d=>d.kind==="manuscript"&&d.id==="article/"+subject);
+        if(doc&&context.key)showReadingCopy(doc,subject,copy.dataset.copyDate);
+        return;
+      }
       const b=e.target.closest("[data-review-document],[data-prepare-academic],[data-manage-feedback],[data-returned-review]"); if(!b)return;
       const doc=context.docs.find(d=>d.id===(b.dataset.reviewDocument||b.dataset.prepareAcademic||b.dataset.manageFeedback||b.dataset.returnedReview));
       if(b.dataset.manageFeedback && doc && context.key){manageFeedback(doc);return;}
@@ -393,5 +441,5 @@ window.ReviewerOwner = (() => {
       if(doc)openDoc(doc).catch(err=>{const p=document.querySelector("#review-owner-dialog [role=status]");if(p)p.textContent=err.message;});
     });
   }
-  return {bind,panel,request,directory,refreshDirectory};
+  return {bind,panel,request,directory,refreshDirectory,editionCheck};
 })();

@@ -6,6 +6,23 @@ const ProjectDevelopment = (() => {
     in_progress:"In progress", not_applicable:"Not applicable", artifact:"Evidence available",
     unverified:"Evidence unavailable", open:"No completion recorded"};
   const label = value => labels[value] || String(value || "").replaceAll("_"," ");
+  function searchRecord(row) {
+    if(!row)return "";
+    const entries=Array.isArray(row.searchSteps)?row.searchSteps:[];
+    const phases={discovery:"Initial search",challenge:"Search for counterevidence",synthesis:"Synthesis",reconciliation:"Independent check"};
+    const state={verified:"Both research passes verified",historical:"Earlier report found · automated search unconfirmed",
+      preparation:"Inputs still need verification",queued:"Awaiting an eligible search turn",
+      dispatched:"Search dispatched",interrupted:"Search interrupted",inspect:"Review required before another search",
+      retry:"Search verification incomplete",reconciliation:"Initial search verified · independent check pending",
+      unverified:"Report and search receipts need reconciliation"}[row.researchPhase] ||
+      (row.automated&&entries.length===3?"All three research passes verified":"");
+    if(!state&&!entries.length)return "";
+    return '<section class="search-record"><h3>Research evidence</h3><p>'+esc(state)+'</p>'+
+      (entries.length?'<ol>'+entries.map(r=>'<li><strong>'+esc(phases[r.phase]||"Research")+
+      '</strong><span>'+esc(r.queries)+' searches · '+(r.cited!=null?esc(r.cited)+' documents cited':esc(r.opened)+' pages opened')+
+      '</span><small>'+esc(r.effort)+' effort</small></li>').join("")+'</ol>'+
+      '<small>Native subscription search. Counts are distinct within a pass. The same page may appear in several passes. These checks confirm execution. Scientific conclusions still need evaluation.</small>':'')+'</section>';
+  }
   function setupModels(data) {
     const scopes = Object.values(data?.modelDevelopmentWorkflow?.models || {});
     return scopes.filter(m => ["Confirmed intake", "Existing model"].includes(m.enrollment)
@@ -34,7 +51,7 @@ const ProjectDevelopment = (() => {
     "Evidence unavailable":"A file or scoped assessment could not be verified. Reconcile existing work first.",
     "No completion recorded":"No assessment is on record for this step."
   };
-  const legend='<details class="panel workflow-audit"><summary>What do these statuses mean?</summary><dl>'+Object.entries(definitions).map(([name,meaning])=>'<dt><strong>'+esc(name)+'</strong></dt><dd>'+esc(meaning)+'</dd>').join("")+'</dl><p>Owner-selected repeat passes remain available. Automatic audits skip manual session setup, external delivery, and event-only work.</p></details>';
+  const legend=()=>'<details class="panel workflow-audit"><summary>What do these statuses mean?</summary><dl>'+Object.entries(definitions).map(([name,meaning])=>'<dt><strong>'+esc(name)+'</strong></dt><dd>'+esc(meaning)+'</dd>').join("")+'</dl><p>Owner-selected repeat passes remain available. Automatic audits skip manual session setup, external delivery, and event-only work.</p></details>';
   function workflow(data, id, group="climatecheck") {
     const paper = group==="academic";
     const report = (paper ? data.articleWorkflow : data.modelDevelopmentWorkflow) || {};
@@ -74,7 +91,7 @@ const ProjectDevelopment = (() => {
         esc(row.status || 'open')+'">'+esc(text)+'</span></summary><div>'+
         '<p>'+esc(definitions[text]||text)+'</p>'+
         (row.event?'<p><strong>When needed</strong> · '+esc(row.event)+'</p>':'')+
-        (row.status==='complete' && (paper?['4a.2','4g.2','4h.2']:['4a','5','6a']).includes(step.id)?'<p>'+esc(paper?(row.automated?'Execution verified from the academic AIW receipt.':'Existing report verified. Automated execution has not been established.'):'Dedicated AIW report matched the Studio receipt.')+'</p>':'')+
+        ((paper?['4a.2','4g.2','4h.2']:['4a','5','6a']).includes(step.id)&&step.id!==(paper?'4a.2':'4a')?searchRecord(row):'')+
         (step.check?'<h4>Completion check</h4><p>'+esc(step.check)+'</p>':'')+
         (row.note?'<h4>Current assessment</h4><p>'+esc(row.note)+'</p>':'')+
         (refs.length?'<h4>Supporting files</h4>'+refs.map(ref=>'<code>'+esc(ref)+'</code>').join(""):'')+
@@ -90,7 +107,8 @@ const ProjectDevelopment = (() => {
       '<small>'+esc(scope)+' · '+esc(time(report.checkedAt))+'</small>'+
       (report.stale?'<p class="warnings">Showing the last saved inventory.</p>':'')+
       '<details><summary>Workspace and guide</summary><code>'+esc(current.path)+'</code><code>'+esc(report.guide)+'</code>'+
-      (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+'</details></div>'+legend+summary+
+      (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+'</details>'+
+      searchRecord(current.steps[paper?'4a.2':'4a'])+'</div>'+legend()+summary+
       '<section class="panel wf-history"><h2>Pass history</h2><div id="wf-history">'+passHistory(history)+'</div></section>'+
       '<form id="wf-form"><div class="panel wf-picker"><h2>Workflow steps</h2><div class="wf-actions">'+
       '<label><input type="checkbox" id="wf-open"> Show only open steps</label><button type="button" id="wf-clear">Clear selection</button>'+

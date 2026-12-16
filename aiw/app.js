@@ -450,6 +450,7 @@ function paper(a,p) {
     '<p><a href="'+href("reading",p.id+"/"+a.id)+'">Reading inbox for this paper</a></p>'+
     '<p><a href="'+href("article-workflow",p.id+"/"+a.id)+'">Article workflow and new passes</a></p>' +
     (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare academic review</button></div>':"") +
+    (ReviewerOwner.editionCheck?.(doc,data?.discussionChecks)||"") +
     pill(a.abstractKind || "Abstract", "plum") +
     '<p class="plain">' +
     esc(a.abstract || "Abstract unavailable.") +
@@ -944,7 +945,7 @@ function route() {
     : g === "reading" ? heading("Workspace","Reading inbox","Papers from the past ten years are ranked by topic, recency, and citations per year. A new search starts when fewer than five papers remain unread. Citation counts vary by index.")+'<section class="panel" id="reading-inbox"></section>'
     : g === "tasks" ? TaskInbox.render({projects: records(), questions, reviewDocuments: data.reviewDocuments, reviewActivity: data.reviewActivity, systems: data.systems, group: id, href})
     : g === "previews" ? AudiencePreviews.panel(data)
-    : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{},records()):lockline())
+    : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{},records(),data.discussionChecks):lockline())
     : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"
       ? usagePage()+'<section id="subscription-throttle"></section>'
       : g === "reviews"
@@ -1311,6 +1312,7 @@ $("#unlock-form").onsubmit = async (e) => {
   }
 };
 $("#lock").onclick = () => {
+  document.getElementById("private-discussion-dialog")?.close();
   tabKey(null);
   ReviewerOwner.bind({docs:[],key:null,crypt,decrypt});
   data = null;
