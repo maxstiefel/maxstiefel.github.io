@@ -757,7 +757,8 @@ function progressComparison(timeline,stamp) {
     for(const item of project.events||[]) {
       const age=end-Date.parse(item.at);
       if(!(age>=0&&age<86400000))continue;
-      const key=item.action||item.status;
+      const key=item.action&&item.status&&({iteration:"Turn filed",maintenance:"Maintenance filed",setup:"Increment filed"})[item.action]===item.status
+        ?item.action:item.status;
       total[key]=(total[key]||0)+1;
     }
   }
@@ -765,8 +766,10 @@ function progressComparison(timeline,stamp) {
   const line=(name,label)=>'<p><strong>'+name+'</strong> · '+label+'</p>';
   const number=(n,label)=>(n||0)+' '+label+(n===1?'':'s');
   return '<section class="panel flow"><h2>Research outcomes over 24 hours</h2>'+
-    line('ClimateCheck',number(cc.iteration,'model iteration')+', '+number(cc.setup,'setup result')+', and '+number(cc.maintenance,'maintenance result'))+
+    line('ClimateCheck',number(cc.iteration,'completed model iteration')+', '+number(cc.setup,'setup result')+', and '+number(cc.maintenance,'completed maintenance task'))+
     line('Academic',number(ac['Article advanced'],'article advance')+' and '+number(ac.Prerequisite,'prerequisite result'))+
+    '<p>Also recorded · '+number((cc.Blocked||0)+(cc["Maintenance · blocked"]||0),'blocked ClimateCheck attempt')+
+    ', '+number(cc.Interrupted,'interrupted ClimateCheck attempt')+', and '+number(ac.Interrupted,'interrupted Academic attempt')+'.</p>'+
     '<p class="meta">Through '+esc(time(stamp))+'. These are timeline entries. A model iteration and an article advance use different checks. Neither the counts nor the dispatch shares measure scientific quality.'+
     (missing?' Some project histories are incomplete.':'')+'</p></section>';
 }
