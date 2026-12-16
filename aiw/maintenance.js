@@ -76,7 +76,7 @@ window.AIMaintenance = (() => {
         if (!snapshotPrompt) promptBody.textContent = err.message || "The owner service is unavailable.";
       }
     };
-    let busy = false, retryTicket;
+    let busy = false, starting = false, sequence = 0, retryTicket;
     function show(state) {
       const running = ["running", "starting"].includes(state.status);
       run.disabled = running;
@@ -110,26 +110,32 @@ window.AIMaintenance = (() => {
       if ((running || state.status === "queued") && current()) timer = setTimeout(() => request(false), running ? 5000 : 60000);
     }
     async function request(start) {
-      if (busy || !current()) return;
+      // A status poll must never swallow a click or overwrite a newer start.
+      if (!current() || starting || (busy && !start)) return;
+      const id = ++sequence;
+      starting = start;
       clearTimeout(timer);
       busy = true;
-      run.disabled = refresh.disabled = true;
+      refresh.disabled = true;
+      if (start) run.disabled = true;
       if (start) status.textContent = "Starting review…";
       try {
         if (start && !retryTicket) retryTicket = crypto.randomUUID();
         const response = await command({action: start ? "maintenance.start" : "maintenance.status",
                                         ...(start ? {ticket: retryTicket} : {})});
-        if (!current()) return;
+        if (!current() || id !== sequence) return;
         if (response.error) throw Error(response.error);
         retryTicket = null;
         show(response);
       } catch (err) {
-        if (!current()) return;
+        if (!current() || id !== sequence) return;
         status.textContent = err.message || "The owner service could not be reached. Refresh to check the latest run.";
         run.disabled = false;
       } finally {
-        busy = false;
-        if (current()) refresh.disabled = false;
+        if (id === sequence) {
+          starting = busy = false;
+          if (current()) refresh.disabled = false;
+        }
       }
     }
     run.onclick = () => request(true);

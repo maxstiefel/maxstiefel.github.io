@@ -787,10 +787,27 @@ function includedBenefitsPanel(benefits) {
       b.routeStatus === 'unverified' ? 'Awaiting free-only billing verification' : '';
     const providerPage = Object.hasOwn(providerPages, b.id) && providerPages[b.id];
     const link = providerPage ? '<br><a href="' + providerPage[1] + '" target="_blank" rel="noopener noreferrer">' + providerPage[0] + '</a>' : '';
-    const task = b.preparedTask ? '<details><summary>Read the prepared task</summary><p class="meta">Sign in to Duet first. Submit this task through the project’s reserved AIW turn.</p>' +
+    const duet = b.id === 'claude-duet-weekly';
+    const age = Date.now() - Date.parse(b.observedAt);
+    const staleDuet = duet && (!Number.isFinite(age) || age < 0 || age >= 86400000);
+    const dailyEnd = Date.parse(b.reset24hAt);
+    if (duet && !expired && !staleDuet && dailyEnd > Date.now() && b.limit24h > 0 &&
+        Number.isFinite(b.remaining24h) && Number.isFinite(b.remaining)) {
+      const resets = Math.max(0, Math.ceil((Date.parse(b.resetAt)-dailyEnd)/86400000));
+      const usable = Math.min(b.remaining,b.remaining24h+resets*b.limit24h);
+      scope.push("Daily reset " + time(b.reset24hAt) + ".");
+      if (Number.isFinite(usable)) scope.push("At most " + money(usable) + " usable before the weekly reset at this reading.");
+    }
+    if (duet && (staleDuet || dailyEnd <= Date.now())) {
+      scope.splice(0,scope.length,...scope.filter(x=>!x.includes("24-hour window")));
+      scope.unshift("Refresh both balances in Claude before starting a task.");
+    }
+    const queue = duet && !expired && b.eligibility === "verified" && b.routeStatus === "native_only"
+      ? '<details><summary>Choose the next Duet task</summary><p>On the laptop, open <strong>Next Duet task.command</strong> in the workflow_academic folder. It checks both portfolios, skips recorded submissions, and shows an eligible public research task.</p><p>Check the promotion and 24-hour balance in Claude. Keep paid usage credits off. Wait for the handoff before submitting once, then paste the task link into the launcher.</p></details>' : "";
+    const task = b.preparedTask && !expired ? '<details><summary>Read the prepared task</summary><p class="meta">Sign in to Duet first. Submit this task through the project’s reserved AIW turn.</p>' +
       b.preparedTask.split(/\n\s*\n/).map(p => '<p>' + esc(p) + '</p>').join('') + '</details>' : '';
     return '<tr><th>' + esc(b.name) + '</th><td>' + esc(balance) + '<small>' + esc(scope.join(" ")) +
-      '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + link + task + '</td></tr>';
+      '</small></td><td>' + (access ? '<strong>' + esc(access) + '</strong><br>' : '') + esc(b.note || "") + link + queue + task + '</td></tr>';
   }).join("");
   return '<section class="panel flow"><h2>Included and promotional credits</h2><div class="tablewrap"><table class="evidence-table"><thead><tr><th>Benefit</th><th>Balance</th><th>Where it can be used</th></tr></thead><tbody>' +
     body + '</tbody></table></div></section>';
