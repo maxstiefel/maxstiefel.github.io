@@ -60,7 +60,8 @@ function modelStageBadge(model){
   const meteorology=model.roadmapProduct==='High-Resolution Meteorological' || model.trackerId==='P-12';
   const parent=meteorology && model.gate==='G0' ? 'Shared scope for the high-resolution weather models' :
     model.roadmapStatus&&model.roadmapStatus!==model.status?(model.roadmapProduct || 'Parent program')+' · '+stageLabel(model.roadmapStatus):'';
-  const approval=gate?'Next approval · '+model.gate+' '+gate:
+  const approval=model.programReview?.state==='reviewed'?'Scope and current methods approved · G3 after quality checks':
+    gate?'Next approval · '+model.gate+' '+gate:
     (model.programReview && model.programReview.state!=='later'?'Approval record needs checking':'');
   return (index===-1?pill(stageLabel(model.status)):pill('Stage '+(index+1)+' of 5 · '+modelStages[index][1]))+
     ([approval,parent].filter(Boolean).map(t=>'<small class="model-stage-context">'+esc(t)+'</small>').join(' '));

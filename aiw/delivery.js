@@ -1,6 +1,7 @@
 "use strict";
 window.DeliveryBoard=(()=>{
-  const states=['Planned','In progress','Needs input','For review','Delivered','Archived'];
+  const personal=['Reminder only','Delivered','Archived'];
+  const states=['Planned','In progress','Needs input','For review',...personal];
   const stages=['Watch','Evaluate','Pilot','In use','Set aside'];
   const types=['Project','Subproject','Product','Paper','Task','Subproduct'];
   const kinds=['Dataset','Model','Code','Paper','Method','Other'];
@@ -59,7 +60,7 @@ window.DeliveryBoard=(()=>{
       options([['','All projects'],...(source?models:Object.keys(book)).map(k=>[k,label(k)]),...(source?[]:[['-','Standalone']])],subject)+'</select></label><label>'+(source?'Resource':'Status')+'<select data-kind>'+
       options([['','All'],...(source?kinds:states)],'')+'</select></label></div><p data-msg role="status"></p><div data-list></div><p class="meta">'+
       (source?'The three pinned public pages are checked daily for text changes. A change prompts review. It does not establish a data release. Discovery also draws on project inventories, shared research, and reading queues.':
-      'Dates use Denver time. The overview highlights the next deadline. Linked tasks retain their official Studio dates. Editing a personal target here does not move a release deadline. Active work is included in the project’s private reading packet.')+'</p>';
+      'Dates use Denver time. Editing a personal target leaves the Studio deadline unchanged. Choose Reminder only to keep an item in Deliverables and out of the project’s work queue.')+'</p>';
     const find=q=>root.querySelector(q), msg=find('[data-msg]'), list=find('[data-list]');
     const tabs=source?[['current','Following'],['discover','Discover'],['changes','Changed']]:[['current','Open'],['soon','Within 30 days'],['done','Delivered & archived']];
     const controls=find('.db-tabs');
@@ -102,7 +103,7 @@ window.DeliveryBoard=(()=>{
         if(mode==='discover')add(saved?'View tracked':'Track resource',()=>edit(saved||r));
         else{
           add('Edit',()=>edit(r));
-          if(!source&&open(r))add('Add subproduct',()=>edit({subject:r.subject,parent:r.id,kind:'Subproduct',due:r.due,start:day()}));
+          if(!source&&open(r))add('Add subproduct',()=>edit({subject:r.subject,parent:r.id,kind:'Subproduct',due:r.due,start:day(),status:r.status==='Reminder only'?r.status:states[0]}));
           if(seen)add('Mark checked',()=>commit({...r,reviewed:check.digest}));
         }
         list.append(el);
@@ -130,13 +131,13 @@ window.DeliveryBoard=(()=>{
       const pick=(title,key,choices)=>'<label>'+title+'<select name="'+key+'">'+options(choices,r[key]||'')+'</select></label>';
       const locked=!!r.task;
       d.innerHTML='<form><div class="eyebrow">Private workspace</div><h2>'+(r.id?'Edit ':'Add ')+(source?'resource':'deliverable')+'</h2>'+
-        field('Title','title','text','required maxlength="220"')+'<div class="db-pair">'+pick('Type','kind',source?kinds:types)+pick('Status','status',source?stages:states)+'</div>'+
+        field('Title','title','text','required maxlength="220"')+'<div class="db-pair">'+pick('Type','kind',source?kinds:types)+pick('Status','status',source?stages:r.id==='categories'?personal:states)+'</div>'+
         (source?'<fieldset><legend>Relevant models</legend>'+models.map(k=>'<label><input type="checkbox" name="models" value="'+esc(k)+'" '+(r.models?.includes(k)?'checked':'')+'>'+esc(label(k))+'</label>').join('')+'</fieldset>':
           (locked?'<p>'+esc(label(r.subject))+' · '+esc(r.task)+'</p>':pick('Model or paper','subject',[['','Standalone'],...Object.keys(book).map(k=>[k,label(k)])])+pick('Parent deliverable','parent',[['','None'],...Object.values(rows()).filter(p=>p.id!==r.id&&open(p)).map(p=>[p.id,p.title])]))+
           '<div class="db-pair">'+field('Start','start','date')+field(locked?'Personal target':'Due','due','date')+'</div>')+
         field('Public link (optional)','link','url','maxlength="800" '+(r.reference?'readonly':''))+
         '<label>Next step, evidence, or limits<textarea name="notes" rows="4" maxlength="2400">'+esc(r.notes||'')+'</textarea></label>'+
-        '<p class="meta">Active notes go to the relevant AIW project. Leave credentials and private review links out.</p><p role="status"></p><div class="db-top"><button type="button">Cancel</button><button class="primary">Save</button></div></form>';
+        '<p class="meta">'+(source?'Active notes go to the relevant projects.':'Reminder only stays in your inbox. Other open items go to the selected project.')+' Leave credentials and private review links out.</p><p role="status"></p><div class="db-top"><button type="button">Cancel</button><button class="primary">Save</button></div></form>';
       root.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.querySelector('button').onclick=()=>d.close();
       const f=d.querySelector('form'),fields=f.elements;
       if(!source&&!locked)fields.namedItem('parent').onchange=()=>{const par=rows()[fields.namedItem('parent').value];if(par)fields.namedItem('subject').value=par.subject;};

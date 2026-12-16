@@ -19,6 +19,13 @@ function approvalPanel(p) {
   const record=p?.programReview;
   if(!record || record.state==="later") return "";
   const start='<section class="panel flow program-review"><div class="eyebrow">High-resolution meteorology · Shared program</div>';
+  if(record.state==="reviewed") {
+    return start+'<h2>Scope and current methods approved</h2>'+
+      '<p>G0 and G1 are complete for the current work. Development and testing can continue.</p>'+
+      '<div class="model-stage-note"><strong>'+esc(p.modelGuide?.modelName||p.name)+'</strong><p>'+
+      esc(record.scope)+'</p><p>'+esc(record.test)+'</p></div>'+
+      '<p class="meta">G3 covers release of the finished product. It follows the comparisons and technical quality checks.</p></section>';
+  }
   if(!["scope","method"].includes(record.state)){
     return start+'<h2>Approval record needs checking</h2><p>'+
       (record.state==="conflict"?'The program tracker and review steps disagree.':'The current program and review steps could not be verified.')+
