@@ -11,8 +11,21 @@ const ReadingTools = (() => {
     }
     return end;
   }
+  // Preserve DOI links, user input, review anchors, and the underlying records.
+  const fileHint=/(?:\/(?:Users|Volumes|private\/tmp|home)\/|~\/|[\w.-]+\.(?:md|rmd|qmd|jsonl?|ya?ml|py|parquet|csv|tsv|sqlite|sh|ipynb|toml)\b)/i;
+  const privatePath=/(^|[\s(\x60"“'])(?:file:\/\/)?(?:\/(?:Users|Volumes|private\/tmp|home)\/|~\/)[^\s,;\x60"”'()[\]<>]+/gi;
+  const projectFile=/(^|[\s(\x60"“'])(?:(?:\.{0,2}\/)?(?:[\w.-]+\/)*[\w.-]+\.(?:md|rmd|qmd|jsonl?|ya?ml|py|parquet|csv|tsv|sqlite|sh|ipynb|toml))(?::\d+(?:[-–]\d+)?)?(?=[\s,;:\x60"”'()[\]<>.]|$)/gi;
+  function readable(text){
+    return text.replace(privatePath,"$1project workspace").replace(projectFile,"$1project record");
+  }
   function linkText(node) {
-    if (!node.parentElement || !prefix.test(node.data) || node.parentElement.closest(ignore)) return;
+    const parent=node.parentElement;
+    if(!parent)return;
+    if(fileHint.test(node.data)&&parent.closest("#main")&&!parent.closest('a,textarea,input,script,style,svg,math,.katex,[data-source],[contenteditable],.comment,.review-comment,.thread')){
+      const copy=readable(node.data);
+      if(copy!==node.data)node.data=copy;
+    }
+    if(!prefix.test(node.data)||parent.closest(ignore))return;
     const source=node.data, out=document.createDocumentFragment();
     let pos=0;
     for (const match of source.matchAll(addresses)) {
@@ -29,11 +42,11 @@ const ReadingTools = (() => {
   }
   function linkTree(root) {
     if(root.nodeType===Node.TEXT_NODE){linkText(root);return;}
-    if(root.nodeType!==Node.ELEMENT_NODE || root.closest(ignore))return;
+    if(root.nodeType!==Node.ELEMENT_NODE || root.closest(ignore)&&!root.matches("pre,code"))return;
     const nodes=[],w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
       acceptNode(n) {
-        if(n.nodeType===Node.TEXT_NODE)return prefix.test(n.data)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
-        return n.matches(ignore)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+        if(n.nodeType===Node.TEXT_NODE)return prefix.test(n.data)||fileHint.test(n.data)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
+        return n.matches(ignore)&&!n.matches("pre,code")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
       }
     });
     while(w.nextNode())nodes.push(w.currentNode);

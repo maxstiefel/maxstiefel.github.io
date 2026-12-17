@@ -14,9 +14,14 @@ const ReadingInbox=(()=>{
     const lead=refs[index]||refs[0],others=refs.filter(x=>x!==lead);
     const card=x=>'<p><b>'+esc(x.kind)+'</b> · '+outbound(x.url,x.title)+'<br>'+esc(x.role)+'</p>';
     const papers=(p.relatedReading||[]);
-    return '<section class="reading-context"><div class="eyebrow">'+heading+'</div><div>'+card(lead)+'</div><details><summary>Related methods, data, and papers</summary>'+
-      others.map(card).join("")+(papers.length?'<h4>Related reading</h4><p>Recent literature for comparison. Inclusion does not establish use in this version.</p><ul>'+
-      papers.map(x=>'<li>'+doi(x)+' ('+esc(x.date.slice(0,4))+')</li>').join("")+'</ul>':'')+
+    const target={guide:/model|method|simulat|framework/,validation:/validat|compar|evaluat|uncertaint|observ|accuracy/,
+      explainability:/sensitiv|effect|impact|drivers|uncertaint/,timing:/comput|efficien|accelerat|scal|algorithm/,
+      workflow:/model|framework|review|compar/,review:/review|validat|uncertaint|evaluat/}[tab];
+    const featured=target&&papers.find(x=>target.test(x.title.toLowerCase()));
+    const related=papers.filter(x=>x!==featured);
+    return '<section class="reading-context"><div class="eyebrow">'+heading+'</div><div>'+card(lead)+(featured?'<p class="std-reading"><small>Related study · '+esc(featured.date.slice(0,4))+'</small><br>'+doi(featured)+'</p>':'')+'</div>'+(globalThis.ModelStudy?.methods(p,lead)||"")+'<details><summary>Related methods, data, and papers</summary>'+
+      others.map(card).join("")+(related.length?'<h4>Related reading</h4><p>Recent literature for comparison. Inclusion does not establish use in this version.</p><ul>'+
+      related.map(x=>'<li>'+doi(x)+' ('+esc(x.date.slice(0,4))+')</li>').join("")+'</ul>':'')+
       (guest?'':'<a href="'+href("reading",p.id)+'">Open reading inbox</a>')+'</details></section>';
   }
   function place(root,p,tab,guest=false){
@@ -64,7 +69,7 @@ const ReadingInbox=(()=>{
         const terms=filter.toLowerCase().trim().split(/\s+/);
         const results=assets.filter(x=>(!kind||x.kind.toLowerCase()===kind)&&terms.every(t=>[x.origin,x.title,x.reference,x.role,x.kind].join(" ").toLowerCase().includes(t)));
         h+='<p>'+results.length+' of '+assets.length+' leads. Check coverage, rights, independence, and processing cost before adoption.</p>'+
-          results.map(x=>'<article><small>'+esc(x.kind)+' · '+esc(x.origin)+'</small><h3>'+(x.id?'<a href="'+checkLink(x.id)+'">'+esc(x.title)+'</a>':outbound(x.reference||"",x.title))+'</h3><p>'+esc(x.role||x.index||x.reference||"")+'</p></article>').join("")+
+          results.map(x=>'<article><small>'+esc(x.kind)+' · '+esc(x.origin)+'</small><h3>'+(x.id?'<a href="'+checkLink(x.id)+'">'+esc(x.title)+'</a>':outbound(x.reference||"",x.title))+'</h3><p>'+esc(x.role||"")+'</p></article>').join("")+
           '<h3>Shared work</h3>'+(r.links||[]).map(l=>'<article>'+l.projects.map(k=>{const peer=records().find(p=>p.id===k);return peer?'<a href="'+href(peer.group,k)+'">'+esc(peer.name)+'</a>':esc(k);}).join(" · ")+'<p>'+esc(l.check)+'</p></article>').join("")+'<a href="#shared-research">Explore shared research</a>';
       }else{
         if(mode==="listed")h+='<p>'+(r.savedEvidence?"Last saved scan. ":"")+'Exact DOI matches in the working document or a project inventory. A match alone does not confirm use, and references without a DOI may be missed.</p>';
@@ -81,7 +86,7 @@ const ReadingInbox=(()=>{
     }
     find('[data-filter] input').oninput=e=>{filter=e.target.value;render();};
     find('[data-filter] select').onchange=e=>{kind=e.target.value;render();};
-    select.onchange=()=>{filter=kind=find('[data-filter] input').value="";subject=select.value;history.replaceState(null,"",href("reading",subject));render();};
+    select.onchange=()=>{filter=kind=find('[data-filter] input').value="";subject=select.value;history.replaceState(history.state,"",href("reading",subject));render();};
     find('[data-mode]').onchange=e=>{mode=e.target.value;render();};
     find('[data-sort]').onchange=e=>{order=e.target.value;render();};
     list.onchange=async e=>{

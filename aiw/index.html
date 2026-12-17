@@ -23,7 +23,7 @@
       }
     </script>
     <link rel="stylesheet" href="./article-metadata.css?v=234b8f9a09" />
-    <script src="./reading-tools.js?v=40bc380e3d" defer></script>
+    <script src="./reading-tools.js?v=55eed6e36c" defer></script>
     <script src="./article-metadata.js?v=daa54716fd" defer></script>
     <link rel="stylesheet" href="./style.css?v=75ba71f7e7" />
     <link rel="stylesheet" href="./pdf-viewer.css?v=88fd94a602" />
@@ -33,15 +33,17 @@
     <script src="./model-annotations.js?v=792867bdc9" defer></script>
     <script src="./geography.js?v=9cf5de3df4" defer></script>
     <script src="./model-framework.js?v=5aa5dfe21f" defer></script>
-    <script src="./research.js?v=d0152ff462" defer></script>
-    <script src="./products.js?v=2f9c8226d4" defer></script>
-    <script src="./review-owner.js?v=5bf5080c52" defer></script>
+    <link rel="stylesheet" href="./study.css?v=028e6b1dfb" />
+    <script src="./study.js?v=143b84ded6" defer></script>
+    <script src="./research.js?v=cea31193a1" defer></script>
+    <script src="./products.js?v=b8a766bed4" defer></script>
+    <script src="./review-owner.js?v=1b87f91704" defer></script>
     <script src="./methods.js?v=285922ac23" defer></script>
     <link rel="stylesheet" href="./reviewer-guide.css?v=6eb37d9705" />
     <script src="./reviewer-guide.js?v=887ef9ffad" defer></script>
     <script src="./guest.js?v=3e2c2ec607" defer></script>
     <script src="./cv.js?v=de29d53e15" defer></script>
-    <script src="./project-development.js?v=61480dd3ee" defer></script>
+    <script src="./project-development.js?v=3298ed7c60" defer></script>
     <script src="./project-messages.js?v=36d808b809" defer></script>
     <script src="./iteration-timeline.js?v=9795a550ae" defer></script>
     <script src="./download-handoff.js?v=8d3e074500" defer></script>
@@ -57,9 +59,9 @@
     <script src="./subscription-throttle.js?v=72dee16bb2" defer></script>
     <link rel="stylesheet" href="./delivery.css?v=29456e7689">
     <script src="./delivery.js?v=426e58c7f8" defer></script>
-    <script src="./reading-inbox.js?v=84d2823f75" defer></script>
+    <script src="./reading-inbox.js?v=d4c8c31445" defer></script>
     <script src="./task-inbox.js?v=cb944214cc" defer></script>
-    <script src="./app.js?v=8d021e92f2" defer></script>
+    <script src="./app.js?v=4a3fe40341" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -115,6 +117,10 @@
       </aside>
       <div class="workspace">
         <header class="top">
+          <div id="page-history" role="group" aria-label="Workspace history" hidden>
+            <button type="button" id="page-back" aria-label="Back" title="Back" disabled>←</button>
+            <button type="button" id="page-forward" aria-label="Forward" title="Forward" disabled>→</button>
+          </div>
           <span class="breadcrumb"
             >Workspace <span>/</span> <strong id="crumb">Overview</strong></span
           >

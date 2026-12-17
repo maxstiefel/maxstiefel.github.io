@@ -84,7 +84,6 @@ const ProjectDevelopment = (() => {
       const row = current.steps[step.id] || {};
       const text = stepLabel(row);
       const isOpen = !["complete","not_applicable"].includes(row.status) && !row.event && !row.conditional && row.disposition!=="conditional";
-      const refs = row.references?.length ? row.references : [row.evidence].filter(Boolean);
       const name = step.id+". "+(paper && step.id==="4a.2"?"Run research and verify the returned report":step.name);
       return '<div class="wf-step" data-open="'+isOpen+'"><label><input type="checkbox" name="step" value="'+esc(step.id)+
         '" aria-label="Select '+esc(name)+'"></label><details><summary><strong>'+esc(name)+'</strong><span data-state="'+
@@ -94,8 +93,6 @@ const ProjectDevelopment = (() => {
         ((paper?['4a.2','4g.2','4h.2']:['4a','5','6a']).includes(step.id)&&step.id!==(paper?'4a.2':'4a')?searchRecord(row):'')+
         (step.check?'<h4>Completion check</h4><p>'+esc(step.check)+'</p>':'')+
         (row.note?'<h4>Current assessment</h4><p>'+esc(row.note)+'</p>':'')+
-        (refs.length?'<h4>Supporting files</h4>'+refs.map(ref=>'<code>'+esc(ref)+'</code>').join(""):'')+
-        (step.template?'<h4>Prompt file</h4><code>'+esc(step.template)+'</code>':'')+
         '<button type="button" data-again="'+esc(step.id)+'">New pass on this step</button></div></details></div>';
     }).join("");
     const history = (data.workflowPasses||[]).filter(r=>r.subject===subject);
@@ -108,8 +105,7 @@ const ProjectDevelopment = (() => {
       '<progress value="'+completed+'" max="'+Math.max(1,applicable)+'"></progress>'+
       '<small>'+esc(scope)+' · '+esc(time(report.checkedAt))+'</small>'+
       (report.stale?'<p class="warnings">Showing the last saved inventory.</p>':'')+
-      '<details><summary>Workspace and guide</summary><code>'+esc(current.path)+'</code><code>'+esc(report.guide)+'</code>'+
-      (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+'</details>'+
+      (current.intakeDetail?'<p>'+esc(current.intakeDetail)+'</p>':'')+
       searchRecord(current.steps[paper?'4a.2':'4a'])+'</div>'+approval+legend()+summary+
       '<section class="panel wf-history"><h2>Pass history</h2><div id="wf-history">'+passHistory(history)+'</div></section>'+
       '<form id="wf-form"><div class="panel wf-picker"><h2>Workflow steps</h2><div class="wf-actions">'+
@@ -128,7 +124,7 @@ const ProjectDevelopment = (() => {
         '<p>Research '+esc(sid)+' · '+esc(label(value.status))+' '+esc(value.reason||"")+'</p>').join("");
       return '<details><summary>'+esc(r.mode==="audit"?"Coverage review":"Steps "+r.steps.join(", "))+
         ' · '+esc(status)+'</summary><small>'+esc(time(r.createdAt))+'</small><p>'+esc(r.focus||r.detail)+'</p>'+research+
-        (result?'<p>'+esc(result.summary)+'</p><p>'+esc(result.limitation)+'</p><p>'+esc(result.next)+'</p><code>'+esc(result.reference)+'</code>':'')+
+        (result?'<p>'+esc(result.summary)+'</p><p>'+esc(result.limitation)+'</p><p>'+esc(result.next)+'</p>':'')+
         (r.lessons?.length?'<h4>Earlier work included in this prompt</h4>'+r.lessons.map(l=>'<p>'+esc(l.origin)+' · '+esc(l.text)+'</p>').join(""):'')+
         '</details>';
     }).join("") || '<p>No passes requested yet.</p>';
@@ -200,7 +196,6 @@ const ProjectDevelopment = (() => {
       document.querySelector("#dev-count").textContent=matches.length+" matching record"+(matches.length===1?"":"s");
       document.querySelector("#dev-results").innerHTML=matches.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.origin)+' · '+esc(r.kind)+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(r.summary)+'</p>'+
         (r.recipient?'<p>To '+esc(r.recipient)+'</p>':'')+'<details><summary>Evidence and related work</summary>'+
-        (r.reference?'<p><code>'+esc(r.reference)+'</code></p>':'')+(r.attachment?'<p>Shared file · <code>'+esc(r.attachment)+'</code></p>':'')+
         [items.find(x=>x.id===r.parent),...items.filter(x=>x.parent===r.id)].filter(Boolean).map(x=>'<p>'+esc(x.origin)+' · '+esc(x.title)+'</p>').join("")+'</details></article>').join("") || '<p class="empty">No matching records.</p>';
     };
     const refresh=document.querySelector("#dev-knowledge-refresh");
@@ -242,7 +237,7 @@ const ProjectDevelopment = (() => {
         workspaces=res.workspaces;
         if(initial){fill(workspaces.some(w=>w.group===fields.group.value&&w.id===id)?id:model?.workspace||id);status.textContent="";}
         button.disabled=!fields.workspace.value;
-        history.innerHTML=res.requests.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.machine)+' · '+esc(label(r.status))+'</div><h3>'+esc(r.title)+'</h3><code>'+esc(r.path)+'</code><p>'+esc(r.detail)+'</p>'+
+        history.innerHTML=res.requests.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.machine)+' · '+esc(label(r.status))+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(r.detail)+'</p>'+
           (r.status==="awaiting_confirmation"?'<details open><summary>Review prompt</summary><p>'+esc(r.prompt)+'</p></details><button type="button" class="primary" data-confirm="'+esc(r.ticket)+'">Confirm and send</button>':'')+'</article>').join("")||'<p>No project requests yet.</p>';
         for(const b of history.querySelectorAll("[data-confirm]"))b.onclick=async()=>{
           const r=res.requests.find(r=>r.ticket===b.dataset.confirm); b.disabled=true;

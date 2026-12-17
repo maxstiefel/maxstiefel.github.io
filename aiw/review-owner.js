@@ -242,15 +242,17 @@ window.ReviewerOwner = (() => {
     const checked=Date.parse(row.checkedAt),fresh=checked<=Date.now()+60000&&Date.now()-checked<86400000;
     const state=!fresh&&row.status!=="incomplete"?"unverified":row.status;
     const labels={matches:"Files match the checked edition",review:"New evidence to review",stale:"Manuscript changes to reconcile",incomplete:"File checks incomplete",unverified:"Recheck pending"};
-    const caption=labels[state]||labels.unverified;
+    const caption=(fresh&&row.headline)||labels[state]||labels.unverified;
+    const advice=fresh?row.nextAction:"Use the working manuscript while the private copy is checked again.";
     const notes=(row.notes||[]).map(note=>'<p>'+html(note)+'</p>').join("");
+    const details=fresh&&notes?(advice?'<details><summary>What changed</summary>'+notes+'</details>':notes):"";
     const ext=["pdf","html"].includes(row.format)?row.format.toUpperCase():"";
     const preview=(part,text)=>'<button type="button" class="secondary" data-copy-subject="'+html(key)+'" data-copy-date="'+html(row.edition)+'" data-copy-part="'+part+'">'+text+'</button>';
     return run+'<aside class="edition-check" data-check="'+html(state)+'"><div><strong>Private discussion copy</strong>'+
-      '<span>'+html(caption)+'</span>'+notes+'<small>'+
+      '<span>'+html(caption)+'</span>'+(advice?'<p>'+html(advice)+'</p>':"")+details+'<small>'+
       (row.edition?'Edition '+html(row.edition)+' · ':'')+(Number.isFinite(checked)?'Checked '+html(new Date(checked).toLocaleString())+' · ':'')+
-      'Separate from the live manuscript and invitations.</small></div>'+
-      (row.edition&&ext&&state!=="incomplete"?preview("main",(row.original?"View manuscript ":"View discussion ")+ext)+
+      'Reading this copy never edits the working manuscript or sends invitations.</small></div>'+
+      (row.edition&&ext&&["matches","review"].includes(state)?preview("main",(row.original?"View manuscript ":"View discussion ")+ext)+
         (row.original&&row.supplement?preview("supplement","View supplement PDF"):""):"")+'</aside>';
   }
   function reviewResult(main,subject,job) {
@@ -279,11 +281,12 @@ window.ReviewerOwner = (() => {
       checklist.append(node("strong",name),node("p",c.evidence));
       lines.push(name,c.evidence);
     }
+    const titles=new Map(Object.keys(r.proposed).map((name,index)=>[name,documentLabel(name,index)]));
     const showEdits=(edits,name)=>{
       const group=section(name+" ("+edits.length+")");
       const notes=[];
-      for(const e of edits){
-        const loc=e.source+(e.supplement?" · "+e.supplement:"");
+      for(const [index,e] of edits.entries()){
+        const loc=(titles.get(e.source)||"Proposed change")+" · Passage "+(index+1);
         const a=node("p"),b=node("p");
         a.append(node("del",e.before));b.append(node("ins",e.after));
         group.append(node("strong",loc),a,b,node("p",e.reason));
@@ -297,14 +300,22 @@ window.ReviewerOwner = (() => {
     const sources=section("Revised copy and companion files");
     sources.append(node("p","These are private reading copies. Check any methods, references, and proposed figures against the evidence, then render the selected version before sharing."));
     for(const [name,text] of Object.entries(r.proposed)){
-      const box=node("details");box.append(node("summary",name));
+      const box=node("details");box.append(node("summary",titles.get(name)));
       const file=node("pre",text);
       file.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto;padding:1rem;line-height:1.55";
       box.append(file);sources.append(box);
-      lines.push("Proposed copy · "+name,text);
+      lines.push("Proposed copy · "+titles.get(name),text);
     }
     layout.append(button("Download proposal and supplement",()=>download(title+"-private-review.txt",
       ["Private proposal · "+subject,job.cycle,job.model+" · "+job.effort,...lines].join("\n\n"),"text/plain;charset=utf-8")));
+  }
+  function documentLabel(name,index) {
+    const item=String(name).split(/[\\/]/).pop();
+    const label=/supplement|appendix|supporting/i.test(item)?"Supplement":
+      /\.bib$|bibliograph|references/i.test(item)?"References":
+      /figure|chart/i.test(item)?"Figure":/table/i.test(item)?"Table":
+      index===0?"Manuscript":"Companion document";
+    return label+" · "+(index+1);
   }
   async function finalPass(doc,subject){
     const dlg=ownerDialog("Final review pass","private-final-review");
@@ -343,9 +354,8 @@ window.ReviewerOwner = (() => {
           node("p","The strongest argument and its limits, scientific evidence, citations, figures, maps, tables, and prose. Exact edits go into a separate copy. A supplement preserves the original passages."),
           node("p","Uses the top complex-reasoning model on an eligible included subscription at its highest supported effort. Academic OpenAI is normally first. Paid credits stay off."),
           node("p","The working manuscript, reviewer editions, and invitations stay unchanged. Graphics that need rebuilding are flagged for follow-up."));
-        const pinned=node("details");pinned.append(node("summary","Working files ("+job.files.length+")"));
-        job.files.forEach(name=>pinned.append(node("p",name,"meta")));
-        main.append(pinned,button(job.state==="available"?"Request another pass":"Request final pass",()=>load("request")));
+        main.append(node("p",job.files.length+" working "+(job.files.length===1?"document":"documents")+" included.","meta"),
+          button(job.state==="available"?"Request another pass":"Request final pass",()=>load("request")));
       }catch(err){
         if(!dlg.open)return;
         status.textContent=err.message||"Unable to check this manuscript.";
@@ -445,7 +455,7 @@ window.ReviewerOwner = (() => {
       reading.append(article);
       if(doc.sources) {
         const sourceList=await unpack(doc.sources);
-        for(const f of sourceList)action("Download "+f.name,()=>download(f.name,byteArray(f.data),"application/octet-stream"));
+        sourceList.forEach((f,i)=>action("Download "+documentLabel(f.name,i),()=>download(f.name,byteArray(f.data),"application/octet-stream")));
       }
       action("Prepare reviewer copy",async()=>{
         const raw=crypto.getRandomValues(new Uint8Array(32)), shareKey=url64(raw), reviewId=crypto.randomUUID();

@@ -119,7 +119,7 @@ function wireProducts(id) {
     };
   }
   if(location.hash===href("products",id,version.id,"brief")){
-    history.replaceState(null,"",href("products",id,version.id));
+    history.replaceState(history.state,"",href("products",id,version.id));
     view.click();
   }
 }

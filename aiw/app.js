@@ -569,12 +569,12 @@ function evidence(p, t) {
 function projectView(p, tab, ref) {
   const cc = p.group === "climatecheck",
     opts = [
+      ...(cc ? [["guide", "Model guide"]] : []),
       ["progress", "Progress"],
       ["review", "AIW review"],
       ["reviewers", cc ? "Reviewer workspace" : "Working manuscripts"],
       ...(cc
         ? [
-            ["guide", "Model guide"],
             ...(p.explanation?[["explainability","Explainability"]]:[]),
             ["workflow", "Modeling workflow"],
             ["validation", "Validation"],
@@ -584,7 +584,7 @@ function projectView(p, tab, ref) {
       ["questions", "Questions (" + questions(p).length + ")"],
       ["messages", "Message project"],
     ];
-  if (!opts.some(([k]) => k === tab)) tab = "progress";
+  if (!opts.some(([k]) => k === tab)) tab = cc?"guide":"progress";
   let h =
     '<a class="back" href="' +
     href(p.group) +
@@ -606,6 +606,7 @@ function projectView(p, tab, ref) {
     "</select>" +
     heading(titles[p.group], p.name, p.setup?p.phase:date(p.updatedAt) + " · " + p.status) +
     tabs(opts, tab, [p.group, p.id]);
+  if (cc && tab==="progress") h+=window.ModelStudy?.link(p) || "";
   if (cc && tab==="explainability") return h+explanationPage(p);
   if (p.setup && ["progress","guide","validation","timing"].includes(tab)) {
     if(tab==="timing")return h+'<p class="panel">No verified global processing times for this version yet.</p>';
@@ -906,6 +907,8 @@ function route() {
     parts = [];
   }
   let [g, id, tab, ref] = parts;
+  if (g==="climatecheck" && id && !tab) tab="guide";
+  window.ModelStudy?.navigate(!!data);
   const nav=document.querySelector('aside nav');
   nav.hidden=!data;
   $("#ask-workspace").hidden=!data;
@@ -964,7 +967,7 @@ function route() {
             : p
               ? projectView(p, tab, ref)
               : groupView(g, tab);
-  if(p && g==="climatecheck" && ["progress","guide","explainability","validation","workflow","timing","review",undefined].includes(tab))ReadingInbox.place(main,p,tab||"progress");
+  if(p && g==="climatecheck" && ["progress","guide","explainability","validation","workflow","timing","review",undefined].includes(tab))ReadingInbox.place(main,p,tab||"guide");
   $("#crumb").textContent = p ? p.name : titles[g];
   document.title = (p ? p.name : titles[g]) + " · AIW Observatory";
   document.querySelectorAll("[data-nav]").forEach((a) => {

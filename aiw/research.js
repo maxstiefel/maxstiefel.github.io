@@ -73,6 +73,7 @@ function capabilityRegister(p) {
     (planned.length?'<span>Suggested order · P1 first, P2 next, P3 later</span>':'')+'</div>';
   if (planned.length) html+='<div class="scope-focus"><strong>First priorities</strong><ul>'+planned.map(i=>'<li>'+esc(i.name)+'</li>').join("")+'</ul></div>'+
     '<p class="scope-key">Scope includes proposed work, delivered capabilities to maintain, and choices awaiting a decision. Priority describes the recommended order. It does not indicate that a job is running.</p>';
+  html+=globalThis.ModelStudy?.scope(p)||"";
   if (!scope.scopeVerified) html += '<p class="warnings">The scope document changed or is unavailable. The listed targets reflect the last assessment.</p>';
   const ordered=[...groups].map(([label,records])=>[label,records.sort((a,b)=>rank(a)-rank(b))]).sort((a,b)=>rank(a[1][0])-rank(b[1][0]));
   for (const [label, entries] of ordered) {
@@ -97,8 +98,8 @@ function modelGuide(p) {
     '<article class="guide-lead"><div class="eyebrow">Model overview</div><h2>'+esc(g.modelName || 'What the model does')+'</h2>'+
     (g.fullName?'<p class="model-full-name">'+esc(g.fullName)+'</p>':'')+'<p>' +
     esc(g.plainSummary) +
-    "</p></article>" +
-    explainOutput(p) + (p.setup ? "" : ModelFramework.render(p)) + modelScope(p) +
+    "</p>" + (globalThis.ModelStudy?.link(p)||"") + "</article>" +
+    (globalThis.ModelStudy ? "" : explainOutput(p)) + (p.setup ? (g.technicalSummary?'<details class="panel"><summary>Technical summary</summary><p>'+esc(g.technicalSummary)+'</p></details>':"") : ModelFramework.render(p)) + modelScope(p) +
     inputTable("Input datasets", g.inputs) +
     inputTable("How surface and canopy fuels are represented", g.fuelInputs) +
     (p.researchPriorities?.length ? detailList("Current research priorities", p.researchPriorities) : "") +
@@ -262,7 +263,7 @@ function validationCoverage(p) {
     items.map(item=>'<details class="coverage-item"><summary><span><strong>'+esc(item.dimension)+'</strong><span class="coverage-question">'+esc(item.question)+'</span></span><span class="coverage-badge '+(item.status==="Measured"?"measured":item.status==="Partial"?"partial":"needed")+'">'+esc(item.status)+'</span></summary><div class="coverage-detail"><p>'+esc(item.evidence)+'</p><h4>Next test</h4><p>'+esc(item.next)+'</p></div></details>').join("")+'</section>';
 }
 function explanationPage(p) {
-  return explainOutput(p)+'<section class="panel driver-guide"><h2>Why estimates may differ</h2><p>These are possible explanations to test. Open a comparison to see how to check it.</p>'+
+  return (globalThis.ModelStudy?.explain(p)||'')+explainOutput(p)+'<section class="panel driver-guide"><h2>Why estimates may differ</h2><p>These are possible explanations to test. Open a comparison to see how to check it.</p>'+
     p.explanation.comparisons.map((c,i)=>'<details class="scope-group"'+(i?'':' open')+'><summary>'+esc(c.title)+'</summary><div class="test-grid">'+
     [["Possible model effect",c.model],["Benchmark limitation",c.benchmark],["How to test it",c.test]].map(([label,text])=>'<div><h4>'+label+'</h4><p>'+esc(text)+'</p></div>').join("")+'</div></details>').join("")+
     '<a class="button" href="'+href("climatecheck",p.id,"validation")+'">Open validation</a></section>';
@@ -359,7 +360,7 @@ function validationReport(p) {
     '<div class="validation-report" data-model="' +
     esc(p.id) +
     '">' +
-    validationLead(p) + depthGrid(p) + exhibitButtons(p) + comparisonPanel(p) +
+    validationLead(p) + (globalThis.ModelStudy?.compare(p)||"") + depthGrid(p) + exhibitButtons(p) + comparisonPanel(p) +
     (p.validationSummary?.length ? '<section class="interpretation"><h3>How the model performed</h3>'+p.validationSummary.map(r=>'<h4>'+esc(r.title)+'</h4><p>'+esc(r.text)+'</p>').join('')+'</section>' : g.synthesis
       ? '<div class="interpretation"><h3>What the checks show</h3><p>' +
         esc(g.synthesis) +
@@ -367,7 +368,7 @@ function validationReport(p) {
       : "") +
     (p.id === "wildfire" ? rankExplanation() : "") +
     validationCoverage(p) +
-    (charts.length
+    (charts.length && (!globalThis.ModelStudy || charts.some(c=>c.series.filter(r=>Number.isFinite(r.value)).length<2))
       ? '<section class="plot-panel panel">' +
         selectList(
           "Comparison",
