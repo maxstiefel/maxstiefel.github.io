@@ -99,7 +99,7 @@ function modelGuide(p) {
     (g.fullName?'<p class="model-full-name">'+esc(g.fullName)+'</p>':'')+'<p>' +
     esc(g.plainSummary) +
     "</p>" + (globalThis.ModelStudy?.link(p)||"") + "</article>" +
-    (globalThis.ModelStudy ? "" : explainOutput(p)) + (p.setup ? (g.technicalSummary?'<details class="panel"><summary>Technical summary</summary><p>'+esc(g.technicalSummary)+'</p></details>':"") : ModelFramework.render(p)) + modelScope(p) +
+    (globalThis.ModelStudy ? "" : explainOutput(p)) + ModelFramework.render(p) + modelScope(p) +
     inputTable("Input datasets", g.inputs) +
     inputTable("How surface and canopy fuels are represented", g.fuelInputs) +
     (p.researchPriorities?.length ? detailList("Current research priorities", p.researchPriorities) : "") +
@@ -1180,7 +1180,9 @@ function dailyFleetCard(fleet) {
       const missing=values.missing.map(id=>names.get(id)||id).join(', ');
       const count=values.expected===null ? 'Roster pending' : values.accepted+' of '+values.expected+' accepted';
       return '<p><strong>'+esc(titles[group])+'</strong> · '+esc(count)+
-        (missing?' · Waiting for '+esc(missing):'')+'</p>';
+        (missing?' · Waiting for '+esc(missing):'')+'</p>'+
+        (group==='climatecheck'&&window.setupProjects?.length?'<p class="meta">Additional setup activity included for '+
+          window.setupProjects.map(id=>'<a href="'+href('climatecheck',id,'review')+'">'+esc(names.get(id)||id)+'</a>').join(', ')+'.</p>':'');
     }).join('');
   }
   let out='<article class="panel flow"><div class="card-top"><h2>Combined daily review</h2>'+

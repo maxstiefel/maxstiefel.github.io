@@ -609,10 +609,11 @@ function projectView(p, tab, ref) {
   if (cc && tab==="progress") h+=window.ModelStudy?.link(p) || "";
   if (cc && tab==="explainability") return h+explanationPage(p);
   if (p.setup && ["progress","guide","validation","timing"].includes(tab)) {
-    if(tab==="timing")return h+'<p class="panel">No verified global processing times for this version yet.</p>';
+    if(tab==="timing")return h+evidence(p,"timing");
     const events=data.iterationTimeline?.projects.find(r=>r.group===p.group && r.id===p.id)?.events||[];
     const stage=data.modelDevelopmentWorkflow?.models[p.id]?.steps?.["4a"];
-    return h+setupScope(p,tab)+(tab==="progress"?'<section class="panel flow"><h2>Research progress</h2><p>'+esc(stage?.note||"Awaiting the next project check.")+'</p>'+
+    const next=p.next?'<h3>Next test</h3><p>'+esc(p.next)+'</p>':"";
+    return h+setupScope(p,tab)+(tab==="progress"?'<section class="panel flow"><h2>Research progress</h2><p>'+esc(stage?.note||"Awaiting the next project check.")+'</p>'+next+
       '<a href="'+href("model-workflow",p.id)+'">Open workflow</a><h3>This week</h3>'+
       ([...events].reverse().map(e=>'<p><strong>'+esc(e.title)+'</strong> · '+esc(time(e.at))+'</p><p>'+esc(e.detail)+'</p>').join("")||'<p>No activity recorded yet.</p>')+'</section>':"");
   }
@@ -873,7 +874,8 @@ function wireModelAnnotations(group,id,tab,ref) {
   }else if(group==="products" && id){
     const product=data.productCatalog?.products?.find(row=>row.id===id);
     const version=product?.versions.find(row=>row.id===tab)||product?.versions[0];
-    const modelId=version?.modelId || (product?.developmentIds?.length===1?product.developmentIds[0]:null);
+    const productRoom=data.reviewDocuments?.some(row=>row.id==="product/"+id);
+    const modelId=version?.modelId || (!productRoom && product?.developmentIds?.length===1?product.developmentIds[0]:null);
     if(!version)return;
     docId=modelId?"model/"+modelId:"product/"+id;
     page="products/"+id+"/"+version.id;title=product.name;edition=version.asOf;

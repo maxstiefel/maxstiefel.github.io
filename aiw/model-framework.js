@@ -4,7 +4,19 @@
 // Each index is zero-based. An edition signature covers ordered labels only,
 // so corrected measurements, status changes, and prose updates remain live.
 const ModelFramework = (() => {
+  // The four weather proposals and Ratings all compare a baseline with a
+  // candidate on held-out data. Only bind relationships to the reviewed labels.
+  const development=(stamps,targets,focus)=>({
+    stamps, upstream:[[],[0],[1],[0,2]], inputs:[[0],[0,1],[0,1],[0,2]],
+    targets, focus, checkAt:3
+  });
   const plans = {
+    heat: development([0x25b4c483,0x5f37311d,0x881687ef], [[],[1,2],[1,2],[0]], [1,2]),
+    precipitation: development([0x7fdfadae,0xacdc1f44,0x3c42c600], [[1],[1],[1,2],[0]], [1,2]),
+    fire_weather: development([0x078afa7e,0x400a8650,0x4e94a3e1], [[],[1],[2,3],[0]], [2,3]),
+    drought: development([0x13698184,0x0c1dbaf8,0x79dfcd61], [[],[1,2],[3],[0]], [1,3]),
+    ratings_development: development([0x0c1c6b1a,0x6ec1667b,0xa2a3f882], [[0,1,2,3,4,5],[0,1],[0,1],[0,1]], [0,1]),
+
     wildfire: {
       stamps: [0x95187a80, 0xc33db29a, 0x7ffae857],
       upstream: [[], [], [0, 1], [2], [3], [2]],

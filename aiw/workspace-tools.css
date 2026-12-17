@@ -221,3 +221,26 @@ main .reading-context{display:block;position:static;width:auto;height:auto;margi
 .depth-row:first-of-type i{background:#a13d32}
 .depth-study summary{cursor:pointer;font-weight:650;color:#14594f}
 @media(max-width:880px){.depth-layout{grid-template-columns:minmax(0,1fr);gap:.2rem}.depth-tiles button{font-size:.78rem}.depth-legend{justify-content:start;gap:.38rem .7rem}}
+
+/* Private, edition-specific review */
+#private-final-review{line-height:1.5}
+#private-final-review :is(.review-goals,.coauthor-panel){padding:clamp(.85rem,2vw,1.4rem);border:1px solid #d2e3db;border-radius:14px;background:#f5f9f7}
+#private-final-review :is(.review-goals,.coauthor-panel) :is(h3,h4,h5,p){margin:0 0 .55rem;line-height:1.5}
+#private-final-review .review-goals ol{padding-inline-start:1.45rem;margin-bottom:0}
+#private-final-review .review-goals li::marker{color:#0b7256;font-weight:700}
+#private-final-review .review-goals li{padding:.35rem 0 .2rem .4rem}
+#private-final-review .review-goals p{font-size:.94rem}
+#private-final-review .coauthor-list,.coauthor-notes{display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr)}
+#private-final-review :is(.coauthor-card,.coauthor-notes article){border:1px solid #d6e2dd;border-radius:10px;padding:.85rem;background:white}
+#private-final-review .coauthor-card:has(:checked){border-color:#0d765c;box-shadow:0 0 0 1px #0d765c}
+#private-final-review .coauthor-card label{display:flex;align-items:flex-start;cursor:pointer;gap:.75rem;white-space:normal}
+#private-final-review .coauthor-card label :is(span,small){display:block;line-height:1.45}
+#private-final-review .coauthor-card label small{color:#38665b;font-size:.85rem;margin:.18rem 0}
+#private-final-review .coauthor-card input{width:1.2rem;height:1.2rem;accent-color:#09694e;flex:none;margin:.15rem 0}
+#private-final-review .coauthor-card details{margin:.4rem 0 0 1.95rem;font-size:.9rem}
+#private-final-review .coauthor-card summary{color:#0b6c54;cursor:pointer}
+#private-final-review .coauthor-actions{display:flex;gap:.45rem;flex-wrap:wrap;margin:1rem 0 .45rem}
+#private-final-review button{white-space:normal;max-width:100%;min-height:44px}
+#private-final-review .coauthor-notes section{padding-top:.7rem;margin-top:.7rem;border-top:1px solid #d2e3db}
+#private-final-review .coauthor-notes h5{color:#125b4c;font-size:1rem}
+#private-final-review .coauthor-notes p strong{display:block;color:#49615c;font-size:.85rem}

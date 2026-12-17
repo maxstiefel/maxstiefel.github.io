@@ -260,7 +260,106 @@ window.ReviewerOwner = (() => {
       '<small>Private copy'+(row.edition?' · '+html(row.edition):"")+
       (Number.isFinite(checked)?' · Checked '+html(new Date(checked).toLocaleDateString()):"")+'</small></div></details>';
   }
-  function reviewResult(main,subject,job) {
+  const relationshipLabels={university:"University",center:"Research centre",collaborator:"Prior collaborator",literature:"Literature"};
+  function collaboratorPanel(layout,subject,job,title){
+    const people=job.review.collaborators;
+    const panel=node("section",undefined,"coauthor-panel");
+    panel.append(node("h3","Potential coauthors"));
+    layout.append(panel);
+    if(!people?.length){
+      panel.append(node("p",people?"No candidate passed the evidence checks for this edition. Check the reading queue and byline before trying again.":"This edition predates collaborator suggestions. Request another pass to include them."));
+      return;
+    }
+    if(people.length<5)panel.append(node("p","Only "+people.length+" candidates had enough supporting evidence. Review those matches before expanding the search."));
+    panel.append(node("p","Select people to see what they could contribute, questions to ask, and limitations to address together. This uses no additional tokens. Nobody is contacted."));
+    if(["firepol","esiil","climate_migration"].includes(subject.split("/")[0])){
+      panel.append(node("p","The byline for this draft may be incomplete. Check who is already on the team before reaching out.","meta"));
+    }
+    const chosen=new Set(job.selected||[]), list=node("div",undefined,"coauthor-list");
+    const messages=node("p","","meta"), notes=node("div",undefined,"coauthor-notes");
+    messages.setAttribute("role","status");
+    const actions=node("div",undefined,"coauthor-actions");
+    let revision=job.revision||0, saved=new Set(chosen), busy=false;
+    const key=context.key;
+    const save=button("Save selection",async()=>{
+      if(busy||!job.current||context.key!==key)return;
+      busy=true;save.disabled=true;messages.textContent="Saving on your laptop…";
+      const selected=[...chosen];
+      try{
+        const response=await ObservatoryOwnerCommand({action:"final.select",subject,version:job.version,ticket:job.ticket,revision,selected});
+        if(!panel.isConnected||context.key!==key)return;
+        revision=response.revision;saved=new Set(response.selected);
+        messages.textContent="Saved for this edition. No invitations sent.";
+      }catch(err){messages.textContent=err.message||"Could not save the selection. Reopen the proposal and try again.";}
+      finally{busy=false;updateControls();}
+    });
+    const exportNotes=button("Download selected notes",()=>{
+      const lines=[title,"Private collaboration notes",job.cycle];
+      for(const p of people.filter(p=>chosen.has(p.candidate))){
+        lines.push(p.name,p.affiliation,p.expertise,p.evidence,p.url,p.contribution);
+        for(const t of p.topics)lines.push("Why this fits",t.fit,"Question",t.question,"Limitation",t.limitation,"Proposed work",t.test);
+      }
+      download(subject.split("/")[1]+"-collaboration-notes.txt",lines.filter(Boolean).join("\n\n"),"text/plain;charset=utf-8");
+    });
+    exportNotes.className="secondary";
+    function updateControls(){
+      save.disabled=busy||!job.current||(saved.size===chosen.size&&[...saved].every(id=>chosen.has(id)));
+      exportNotes.disabled=!chosen.size;
+    }
+    function draw(){
+      notes.replaceChildren();
+      updateControls();
+      messages.textContent=chosen.size+" of "+people.length+" selected"+(!job.current?" · Earlier edition. New selections cannot be saved.":"");
+      for(const p of people.filter(p=>chosen.has(p.candidate))){
+        const card=node("article");
+        card.append(node("h4",p.name),node("p",p.contribution));
+        for(const topic of p.topics){
+          const group=node("section");
+          group.append(node("h5",topic.question));
+          for(const [label,value] of [["Why ask",topic.fit],["Limitation",topic.limitation],["Work together",topic.test]]){
+            const line=node("p");line.append(node("strong",label+" "),document.createTextNode(value));group.append(line);
+          }
+          card.append(group);
+        }
+        notes.append(card);
+      }
+    }
+    for(const p of people){
+      const card=node("div",undefined,"coauthor-card"), label=node("label"), box=node("input");
+      box.type="checkbox";box.checked=chosen.has(p.candidate);
+      box.onchange=()=>{if(box.checked)chosen.add(p.candidate);else chosen.delete(p.candidate);draw();};
+      const text=node("span");
+      text.append(node("strong",p.name),node("small",[relationshipLabels[p.relationship],p.affiliation].filter(Boolean).join(" · ")),node("span",p.expertise));
+      label.append(box,text);card.append(label);
+      const more=node("details");more.append(node("summary","Why this person"),node("p",p.evidence));
+      if(/^https:\/\//i.test(p.url)){
+        const a=node("a","Open supporting profile or publication ↗");
+        a.href=p.url;a.target="_blank";a.rel="noreferrer noopener";more.append(a);
+      }
+      card.append(more);list.append(card);
+    }
+    actions.append(save,exportNotes);
+    panel.append(list,actions,messages,notes);
+    draw();
+  }
+  function reviewGoals(main,job){
+    const goals=node("section",undefined,"review-goals");
+    goals.append(node("h3","What this pass will do"));
+    const list=node("ol");
+    for(const [title,description] of [
+      ["Test the central claim","Identify the strongest competing explanation and a test that could change the conclusion. Reconsider the framing, data, and audience if the argument is weak."],
+      ["Check the evidence","Trace numbers and citations, check methods and uncertainty, and compare the abstract, results, and supplement."],
+      ["Improve the draft","Tighten the prose in your voice, compare figures and tables with earlier versions, and preserve original passages for the supplement."],
+      ["Find five potential coauthors","Prioritize your university, research centre, and previous collaborators. Fill gaps from published work. Select names afterward for specific questions and research tasks."],
+      ["Assess readiness","Separate scientific concerns from editorial changes and flag anything that still needs proofing before you share the paper."]
+    ]){
+      const li=node("li");li.append(node("strong",title),node("p",description));list.append(li);
+    }
+    goals.append(list);
+    if(Number.isInteger(job.poolCount))goals.append(node("p",job.poolCount+" people to consider for this paper, including "+job.networkCount+" in your network. Only supported matches will appear.","meta"));
+    main.append(goals);
+  }
+  function reviewResult(main,subject,job,paperTitle) {
     const r=job.review, title=subject.split("/")[1]+"-"+job.cycle.slice(0,8);
     const layout=node("section",undefined,"flow");
     main.append(layout);
@@ -272,6 +371,7 @@ window.ReviewerOwner = (() => {
       layout.append(node("h3","Before circulating"),ul);
     }
     layout.append(node("h3","Next action"),node("p",r.next_action));
+    collaboratorPanel(layout,subject,job,paperTitle);
     const section=(label,open=false)=>{
       const group=node("details");group.open=open;
       const summary=node("summary",label);summary.style.cssText="cursor:pointer;font-weight:650;padding:.6rem 0";
@@ -295,7 +395,8 @@ window.ReviewerOwner = (() => {
         const a=node("p"),b=node("p");
         a.append(node("del",e.before));b.append(node("ins",e.after));
         group.append(node("strong",loc),a,b,node("p",e.reason));
-        notes.push(loc,"Original\n"+e.before,"Proposal\n"+e.after,e.reason);
+        if(e.supplement)group.append(node("p","Supplement · "+e.supplement,"meta"));
+        notes.push(loc,"Original\n"+e.before,"Proposal\n"+e.after,e.reason,...(e.supplement?["Supplement",e.supplement]:[]));
       }
       if(!edits.length)group.append(node("p","None recorded."));
       lines.push(name,...notes);
@@ -339,14 +440,14 @@ window.ReviewerOwner = (() => {
         job=current;
         const states={queued:"Queued for this project’s next eligible turn.",running:"Review in progress.",
           failed:"This pass ended without a verified package.",stale:"The manuscript changed before the pass could start.",
-          canceled:"Request withdrawn.",available:"Private proposal available. Max’s approval and a final proof are still required."};
+          canceled:"Request withdrawn.",available:"Private proposal ready. Review the changes and check the final proof before sharing."};
         status.textContent=(states[job.state]||"Private · Only you can request and open this pass.")+
           (job.model?" · "+job.model+" · "+job.effort+" reasoning":"")+
           (job.updated?" · "+new Date(job.updated).toLocaleString():"");
         if(!job.current)main.append(node("strong","The manuscript has changed since this request. Keep these editions separate."));
-        if(job.review){reviewResult(main,subject,job);return;}
+        if(job.review){reviewResult(main,subject,job,doc.title);return;}
         if(job.state==="available"){
-          main.append(node("p",job.edits+" proposed edits · "+job.unmatched+" unmatched edits · "+job.gaps+" issues or unchecked items"),
+          main.append(node("p",job.edits+" proposed edits · "+job.unmatched+" unmatched edits · "+job.gaps+" issues or unchecked items"+(Number.isInteger(job.candidateCount)?" · "+job.candidateCount+" potential coauthors":"")),
             button("Open private proposal",()=>load("read")));
         }
         if(job.state==="queued"||job.state==="running"){
@@ -355,10 +456,9 @@ window.ReviewerOwner = (() => {
           if(job.state==="queued")main.append(button("Withdraw request",()=>load("cancel")));
           return;
         }
-        main.append(node("h3","What this pass checks"),
-          node("p","The strongest argument and its limits, scientific evidence, citations, figures, maps, tables, and prose. Exact edits go into a separate copy. A supplement preserves the original passages."),
-          node("p","Uses the top complex-reasoning model on an eligible included subscription at its highest supported effort. Academic OpenAI is normally first. Paid credits stay off."),
-          node("p","The working manuscript, reviewer editions, and invitations stay unchanged. Graphics that need rebuilding are flagged for follow-up."));
+        reviewGoals(main,job);
+        main.append(node("p","Uses the highest reasoning setting on the strongest eligible model for the selected subscription. Academic OpenAI is checked first. Paid credits stay off."),
+          node("p","This creates a private proposal. Your manuscript, reviewer editions, and invitations stay unchanged.","meta"));
         main.append(node("p",job.files.length+" working "+(job.files.length===1?"document":"documents")+" included.","meta"),
           button(job.state==="available"?"Request another pass":"Request final pass",()=>load("request")));
       }catch(err){

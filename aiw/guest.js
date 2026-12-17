@@ -95,9 +95,8 @@ function developmentModels(models,snapshot=data) {
 }
 
 function setupScope(model, tab) {
-  if(tab==="validation" && model.explanation) return validationReport(model);
-  if(tab==="guide" && model.explanation) return modelGuide(model)+
-    (model.baseline?'<a class="button" href="'+href("products",model.baseline)+'">Compare with the existing product</a>':"");
+  if(tab==="validation" && model.explanation) return evidence(model,"validation")+guideBriefLinks(model);
+  if((!tab||tab==="guide") && model.modelGuide?.plainSummary) return guideBriefLinks(model)+modelGuide(model);
   return '<section class="panel flow"><h2>Scope and planned checks</h2><p>'+esc(model.summary)+'</p>'+
       '<p>Validation results for this development version are pending.</p>'+
       (model.baseline?'<a href="'+href("products",model.baseline)+'">View the existing product</a>':'')+'</section>'+modelScope(model);
