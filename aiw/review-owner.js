@@ -241,19 +241,24 @@ window.ReviewerOwner = (() => {
     if(!row)return run;
     const checked=Date.parse(row.checkedAt),fresh=checked<=Date.now()+60000&&Date.now()-checked<86400000;
     const state=!fresh&&row.status!=="incomplete"?"unverified":row.status;
-    const labels={matches:"Files match the checked edition",review:"New evidence to review",stale:"Manuscript changes to reconcile",incomplete:"File checks incomplete",unverified:"Recheck pending"};
+    const labels={matches:"Checked copy available",review:"New evidence to review",stale:"An earlier draft",incomplete:"Copy unavailable",unverified:"Recheck pending"};
     const caption=(fresh&&row.headline)||labels[state]||labels.unverified;
-    const advice=fresh?row.nextAction:"Use the working manuscript while the private copy is checked again.";
-    const notes=(row.notes||[]).map(note=>'<p>'+html(note)+'</p>').join("");
-    const details=fresh&&notes?(advice?'<details><summary>What changed</summary>'+notes+'</details>':notes):"";
+    const advice=(fresh&&row.nextAction)||"Open the working manuscript above to read the current text.";
+    const notes=(fresh?row.notes||[]:[]).map(note=>'<p>'+html(note)+'</p>').join("");
+    const summary=state==="matches"?"Private copy available":state==="review"?"Check changes before sharing":"Use the working manuscript";
     const ext=["pdf","html"].includes(row.format)?row.format.toUpperCase():"";
     const preview=(part,text)=>'<button type="button" class="secondary" data-copy-subject="'+html(key)+'" data-copy-date="'+html(row.edition)+'" data-copy-part="'+part+'">'+text+'</button>';
-    return run+'<aside class="edition-check" data-check="'+html(state)+'"><div><strong>Private discussion copy</strong>'+
-      '<span>'+html(caption)+'</span>'+(advice?'<p>'+html(advice)+'</p>':"")+details+'<small>'+
-      (row.edition?'Edition '+html(row.edition)+' · ':'')+(Number.isFinite(checked)?'Checked '+html(new Date(checked).toLocaleString())+' · ':'')+
-      'Reading this copy never edits the working manuscript or sends invitations.</small></div>'+
-      (row.edition&&ext&&["matches","review"].includes(state)?preview("main",(row.original?"View manuscript ":"View discussion ")+ext)+
-        (row.original&&row.supplement?preview("supplement","View supplement PDF"):""):"")+'</aside>';
+    const copies=row.edition&&ext&&["matches","review"].includes(state)
+      ?preview("main",(row.original?"View manuscript ":"View discussion ")+ext)+
+        (row.original&&row.supplement?preview("supplement","View supplement PDF"):""):"";
+    return run+'<details class="edition-check" data-check="'+html(state)+'"><summary>'+summary+
+      ' · No approval needed</summary><div class="edition-body"><strong>'+html(caption)+'</strong>'+
+      '<p>'+html(advice)+'</p>'+
+      (notes?'<details><summary>What changed</summary>'+notes+'</details>':"")+
+      '<p>To request a new draft, choose <b>Final review pass</b> above. Your manuscript and reviewer invitations stay unchanged.</p>'+
+      (copies?'<div class="edition-actions">'+copies+'</div>':"")+
+      '<small>Private copy'+(row.edition?' · '+html(row.edition):"")+
+      (Number.isFinite(checked)?' · Checked '+html(new Date(checked).toLocaleDateString()):"")+'</small></div></details>';
   }
   function reviewResult(main,subject,job) {
     const r=job.review, title=subject.split("/")[1]+"-"+job.cycle.slice(0,8);

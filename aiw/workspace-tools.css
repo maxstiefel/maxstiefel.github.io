@@ -182,14 +182,14 @@ main .reading-context{display:block;position:static;width:auto;height:auto;margi
 #reading-inbox [data-filter] input,#reading-inbox [data-filter] select{padding:.7rem;border-radius:.55rem;border:1px solid #b3ccc2;min-width:0;width:100%;font-size:16px;color:#16362c;background:white}
 .reading-match{display:inline-block;border:1px solid #c4dccb;padding:.22rem .6rem;border-radius:.75rem;background:#e8f5ee;font-size:.8rem;margin:.25rem .4rem;color:#164e3c}
 
-.edition-check{display:flex;align-items:center;gap:.7rem 1rem;flex-wrap:wrap;justify-content:space-between;background:#f4f8f7;border-inline-start:3px solid #177762;border-radius:4px;padding:.85rem 1rem;margin:.9rem 0;text-align:left}
-.edition-check>div{min-width:0;flex:1 1 22rem;overflow-wrap:anywhere}
-.edition-check strong{font-size:.94rem;color:#193f39}
-.edition-check span{display:block;font-size:.93rem;color:#19654e;margin:.12rem 0 .25rem}
-.edition-check:not([data-check="matches"]){background:#fbf7ee;border-inline-start-color:#ab6c15}
-.edition-check:not([data-check="matches"]) span{color:#844a0d}
-.edition-check p{font-size:.91rem;line-height:1.45;margin:.22rem 0}
-.edition-check small{color:#4b605d;font-size:.8rem}
+.edition-check{display:block;box-sizing:border-box;width:100%;min-width:0;margin:.65rem 0;text-align:left;background:#f2f7f5;border:1px solid #d6e6df;border-radius:.6rem;overflow-wrap:anywhere}
+.edition-check summary{cursor:pointer;line-height:1.5;font-weight:600;color:#21594c;font-size:.9rem;white-space:normal}
+.edition-check>summary{padding:.75rem 1rem}
+.edition-check .edition-body{padding:.9rem 1rem;border-top:1px solid #d6e6df;display:grid;gap:.65rem;line-height:1.5}
+.edition-check .edition-body strong{font-size:1rem;color:#193f39}
+.edition-check .edition-body p{font-size:.93rem;line-height:1.5;margin:0;max-width:68ch}
+.edition-check .edition-body small{color:#4b605d;font-size:.8rem}
+.edition-check .edition-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .edition-check button{min-height:44px;white-space:normal}
 .wf .search-record{grid-column:1/-1;min-width:0;border-top:1px solid #d2e1db;padding-top:.9rem;margin-top:.9rem}
 .wf .search-record h3{margin:0 0 .4rem;font-size:1.03rem}
