@@ -5,7 +5,7 @@
 .pdf-toolbar{gap:.55rem 1.1rem;flex-wrap:wrap;padding:.5rem .65rem;background:#fbfcfa;border-bottom:1px solid var(--pdf-rule)}
 .pdf-toolbar button,.pdf-toolbar a,.pdf-toolbar input,.pdf-selection{appearance:none;font:inherit;line-height:1.25;color:var(--pdf-ink);background:transparent;border:1px solid transparent;border-radius:.35rem;text-decoration:none}
 .pdf-toolbar button,.pdf-toolbar a{display:inline-flex;align-items:center;justify-content:center;min-height:2.1rem;padding:.28rem .45rem;cursor:pointer;white-space:nowrap}
-.pdf-toolbar button[aria-label^=Zoom],.pdf-toolbar button[aria-label$="PDF page"]{font-size:1.22rem;min-width:2rem}
+.pdf-toolbar button[aria-label^=Zoom],.pdf-toolbar button[aria-label="Previous PDF page"],.pdf-toolbar button[aria-label="Next PDF page"]{font-size:1.22rem;min-width:2rem}
 .pdf-toolbar a:hover,.pdf-toolbar button:hover:enabled{background:#e8efe9}
 .pdf-toolbar button:disabled{opacity:.38;cursor:default}
 .pdf-toolbar input{min-width:0;width:3.3rem;padding:.26rem .12rem;font-variant-numeric:tabular-nums;text-align:center;background:white;border-color:var(--pdf-rule);-moz-appearance:textfield}

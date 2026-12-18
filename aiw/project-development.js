@@ -31,6 +31,9 @@ const ProjectDevelopment = (() => {
   function stepLabel(row) {
     if (row?.status==="not_applicable") return "Not applicable";
     if ((row?.conditional && row?.status!=="complete") || row?.disposition==="conditional") return "Conditional";
+    // An event-only step waits for its event. An older audit that recorded it as pending or partial does not make it routine.
+    // Author waits, blocks, resumed turns, and evidence to check keep their own labels.
+    if (row?.event && row?.status!=="complete" && ["pending","partial"].includes(row?.disposition)) return "Conditional";
     if (row?.disposition==="pending") return "Pending";
     if (row?.disposition==="waiting_author") return "Awaiting author";
     if (row?.disposition==="partial") return "Partial";
@@ -178,6 +181,23 @@ const ProjectDevelopment = (() => {
       finally{pending=false;update();}
     };
   }
+  // Max asked for sources to stay out of visible text. As in the activity timeline, a summary drops a final "Source:"
+  // or "Sources:" sentence that follows other text, because it lists documents, not a finding. "Official source:" and
+  // "Original source:" are the same label. "Inspected sources:" reports work done, so it stays, as do a lower-case
+  // "sources:", a summary that is only a list, and a list with more text after it. Search still reads the full record.
+  const closingSources=/[.!?]["”’)\]]*\s+((?:(?:Official|Original) s|S)ources?:\s)/g;
+  // Another sentence, line, or heading after the label means the list is not final.
+  const laterText=/[.!?]["”’)\]]*\s+(?=[A-Z])|\n[ \t]*(?=[A-Z#\n])/g;
+  function withoutClosingSources(value) {
+    let text=String(value??"");
+    for(let labels;(labels=[...text.matchAll(closingSources)]).length;){
+      const last=labels[labels.length-1], end=last.index+last[0].length;
+      laterText.lastIndex=end;
+      if(laterText.test(text))break;
+      text=text.slice(0,end-last[1].length).trimEnd();
+    }
+    return text;
+  }
   function knowledge(data) {
     const shared=data.sharedResearch||{}, items=shared.items||[];
     return heading("Workspace","Shared research","Find work from another paper or model before starting an analysis. Each record identifies the originating project and the evidence to check.")+
@@ -194,7 +214,7 @@ const ProjectDevelopment = (() => {
       const terms=search.value.toLowerCase().split(/\s+/).filter(Boolean);
       const matches=items.filter(r=>(!select.value||r.kind===select.value)&&terms.every(t=>[r.id,r.origin,r.title,r.summary,...(r.tags||[])].join(" ").toLowerCase().includes(t)));
       document.querySelector("#dev-count").textContent=matches.length+" matching record"+(matches.length===1?"":"s");
-      document.querySelector("#dev-results").innerHTML=matches.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.origin)+' · '+esc(r.kind)+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(r.summary)+'</p>'+
+      document.querySelector("#dev-results").innerHTML=matches.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.origin)+' · '+esc(r.kind)+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(withoutClosingSources(r.summary))+'</p>'+
         (r.recipient?'<p>To '+esc(r.recipient)+'</p>':'')+'<details><summary>Evidence and related work</summary>'+
         [items.find(x=>x.id===r.parent),...items.filter(x=>x.parent===r.id)].filter(Boolean).map(x=>'<p>'+esc(x.origin)+' · '+esc(x.title)+'</p>').join("")+'</details></article>').join("") || '<p class="empty">No matching records.</p>';
     };

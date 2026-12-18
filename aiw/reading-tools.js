@@ -12,18 +12,60 @@ const ReadingTools = (() => {
     return end;
   }
   // Preserve DOI links, user input, review anchors, and the underlying records.
-  const fileHint=/(?:\/(?:Users|Volumes|private\/tmp|home)\/|~\/|[\w.-]+\.(?:md|rmd|qmd|jsonl?|ya?ml|py|parquet|csv|tsv|sqlite|sh|ipynb|toml)\b)/i;
-  const privatePath=/(^|[\s(\x60"“'])(?:file:\/\/)?(?:\/(?:Users|Volumes|private\/tmp|home)\/|~\/)[^\s,;\x60"”'()[\]<>]+/gi;
-  const projectFile=/(^|[\s(\x60"“'])(?:(?:\.{0,2}\/)?(?:[\w.-]+\/)*[\w.-]+\.(?:md|rmd|qmd|jsonl?|ya?ml|py|parquet|csv|tsv|sqlite|sh|ipynb|toml))(?::\d+(?:[-–]\d+)?)?(?=[\s,;:\x60"”'()[\]<>.]|$)/gi;
-  function readable(text){
-    return text.replace(privatePath,"$1project workspace").replace(projectFile,"$1project record");
+  // Max sees no file names or paths in the Observatory. reviews.py mirrors these rules for review text.
+  const known=/^(?:md|rmd|qmd|jsonl?|ya?ml|py|parquet|csv|tsv|sqlite|sh|ipynb|toml|r|rds|rda|rdata|tex|bib|txt|log|pdf|docx?|xlsx?|pptx?|geojson|gpkg|shp|nc|tiff?|png|jpe?g|gif|webp|svg|html?|css|js|mjs|cjs|diff|patch|zip|gz|lock|xml|kml|sql|db|pkl|npy|npz|feather|h5)$/i;
+  const fileHint=/(?:\/(?:Users|Volumes|private\/tmp|home)\/|~\/|[\w-]\.[a-z]\w*)/i;
+  const privatePath=/(^|[\s(\x60"“'‘[*])(?:file:\/\/)?(?:\/(?:Users|Volumes|private\/tmp|home)\/|~\/)[^\s,;\x60"”'’()[\]<>]+/gi;
+  const projectFile=/(^|[\s(\x60"“'‘[*])(?:\.{0,2}\/)?((?:[\w.-]+\/)*)([\w.-]+\.[a-z][a-z0-9]{0,9})(?:::[\w[\]-]+(?:\.[\w[\]-]+)*)*(?::\d+(?:[-–]\d+)?)?(?=[\s,;:\x60"”'’()[\]<>.!?*|}]|$)/gi;
+  const host=/^(?:[\w-]+\.)+(?:com|org|net|edu|gov|mil|int|io|ai|dev|app|co|uk|us|ca|de|eu|fr|nl|ch|au|jp|info|me|site|cloud|xyz)$/i;
+  const library=/^(?:node|next|nuxt|vue|react|d3|three|chart|pdf|express|ember|backbone|angular|alpine|deno|htmx)\.js$/i;
+  // A bare name needs a known extension after a stem of two or more characters, so initials such as J.R. stay.
+  // A slash-separated path may end in any extension unless it starts with a web host.
+  function isFile(folders,name){
+    if(folders)return !host.test(folders.split("/")[0]);
+    const parts=name.split("."), at=parts.findIndex((p,i)=>i&&known.test(p));
+    return at>0&&parts[at-1].length>=2&&!library.test(name);
   }
+  function plainPaths(text){
+    return text.replace(privatePath,(match,lead)=>lead+"project workspace"+(match.match(/[.:!?]+$/)?.[0]||""))
+      .replace(projectFile,(match,lead,folders,name)=>isFile(folders,name)?lead+"project record":match);
+  }
+  function readable(text){
+    // Web and DOI addresses keep their text so they can still become links.
+    let out="",pos=0;
+    for(const m of text.matchAll(addresses)){out+=plainPaths(text.slice(pos,m.index))+m[0];pos=m.index+m[0].length;}
+    return out+plainPaths(text.slice(pos));
+  }
+  // A runnable command stays exact: a command word, or an executable path followed by arguments.
+  const commandWords=new Set(["bash","brew","caffeinate","cat","cd","chmod","claude","codex","cp","curl","defaults","diskutil",
+    "du","echo","env","export","find","gh","git","grep","head","kill","latexmk","launchctl","ln","ls","make","mkdir","mount",
+    "mv","node","npm","npx","nohup","open","osascript","pandoc","pip","pip3","pkill","plutil","pmset","ps","pytest","python",
+    "python3","quarto","R","rm","rsync","Rscript","scp","security","sed","sh","smbutil","source","ssh","sudo","tail","tailscale",
+    "tar","tmux","touch","umount","unzip","uv","wget","xattr","zsh"]);
+  function isCommand(text){
+    const words=String(text).replace(/^(?:\s*#[^\n]*\n)+/,"").trim().replace(/^[$%]\s+/,"").split(/\s+/);
+    while(words.length>1&&/^[A-Za-z_]\w*=\S*$/.test(words[0]))words.shift();
+    const [first="",next]=words;
+    if(commandWords.has(first)||/^python\d(?:\.\d+)?$/.test(first))return true;
+    if(!next||/^(?:and|or|then|to|from|in|on|at|is|are|was|were|with|plus|vs\.?)$/i.test(next))return false;
+    return /^(?:~|\.{1,2})?\/\S/.test(first)||first.includes("/")&&next.startsWith("-");
+  }
+  // Code, pre, kbd, and samp keep their text only for runnable commands; anything else gets the prose labels.
+  // Dialogs count only on the Observatory page, which has #main. The review rooms show their documents exactly.
+  const codeLike="code,pre,kbd,samp";
+  const inScope=el=>el.closest("#main")||el.closest("dialog")&&document.getElementById("main");
+  // Review dialogs keep documents, suggested edits, and comments exact, so each decision shows the real text.
+  const keepPaths='a,[data-command],textarea,input,script,style,svg,math,.katex,[data-source],[contenteditable],.comment,.review-comment,.thread,.pdf-text-layer,'+
+    'del,ins,.annotation-note,.annotation-reply,#review-owner-dialog,#academic-owner-dialog,#manage-feedback-dialog,#private-final-review pre';
   function linkText(node) {
     const parent=node.parentElement;
     if(!parent)return;
-    if(fileHint.test(node.data)&&parent.closest("#main")&&!parent.closest('a,textarea,input,script,style,svg,math,.katex,[data-source],[contenteditable],.comment,.review-comment,.thread')){
-      const copy=readable(node.data);
-      if(copy!==node.data)node.data=copy;
+    if(fileHint.test(node.data)&&inScope(parent)&&!parent.closest(keepPaths)){
+      const code=parent.closest(codeLike);
+      if(!code||!isCommand(code.textContent)){
+        const copy=readable(node.data);
+        if(copy!==node.data)node.data=copy;
+      }
     }
     if(!prefix.test(node.data)||parent.closest(ignore))return;
     const source=node.data, out=document.createDocumentFragment();
@@ -40,13 +82,15 @@ const ReadingTools = (() => {
     }
     if(pos){out.append(source.slice(pos));node.replaceWith(out);}
   }
+  // The walker enters code and pre so path hiding reaches them. linkText never adds links there.
+  const walkSkip='a,button,textarea,input,select,script,style,svg,math,.katex,[data-source],[contenteditable="true"]';
   function linkTree(root) {
     if(root.nodeType===Node.TEXT_NODE){linkText(root);return;}
-    if(root.nodeType!==Node.ELEMENT_NODE || root.closest(ignore)&&!root.matches("pre,code"))return;
+    if(root.nodeType!==Node.ELEMENT_NODE || root.closest(walkSkip))return;
     const nodes=[],w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
       acceptNode(n) {
         if(n.nodeType===Node.TEXT_NODE)return prefix.test(n.data)||fileHint.test(n.data)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
-        return n.matches(ignore)&&!n.matches("pre,code")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+        return n.matches(walkSkip)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
       }
     });
     while(w.nextNode())nodes.push(w.currentNode);
@@ -163,5 +207,5 @@ const ReadingTools = (() => {
     check.onclick=inspect;
     return box;
   }
-  return {spelling};
+  return {spelling,readable,isCommand};
 })();

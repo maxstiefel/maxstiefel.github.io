@@ -913,7 +913,7 @@ function includedBenefitsPanel(benefits) {
     const scope = [];
     if (!expired && b.eligibility === "verified" && Number.isFinite(b.remaining24h)) scope.push(money(b.remaining24h) + " available in the 24-hour window at last check.");
     if (Number.isFinite(b.planMaximum)) scope.push("Plan maximum " + money(b.planMaximum) + " per billing period.");
-    if (b.resetAt) scope.push("Period ends " + time(b.resetAt) + ".");
+    if (b.resetAt) scope.push((Date.parse(b.resetAt) <= Date.now() ? "Period ended " : "Period ends ") + time(b.resetAt) + ".");
     if (b.expiresAt && b.expiresAt !== b.resetAt) scope.push("Offer ends " + time(b.expiresAt) + ".");
     if (b.observedAt) scope.push("Checked " + time(b.observedAt) + ".");
     const access = b.routeStatus === 'native_only' ? 'Provider app only' :
@@ -1175,7 +1175,7 @@ function dailyFleetCard(fleet) {
     running:'Review in progress', queued:'Waiting for included capacity', completed:'Review completed',
     interrupted:'Retry pending', attention:'Repair follow-up pending'};
   function progress(window) {
-    return ['academic','climatecheck'].map(group=>{
+    return ['climatecheck','academic'].map(group=>{
       const values=window.groups[group], names=new Map(rows(group).map(p=>[p.id,p.name]));
       const missing=values.missing.map(id=>names.get(id)||id).join(', ');
       const count=values.expected===null ? 'Roster pending' : values.accepted+' of '+values.expected+' accepted';

@@ -20,7 +20,7 @@ window.DeliveryBoard=(()=>{
     if(!first&&!count)return '';
     const due=first?rows.filter(r=>r.due===first.due):[];
     return '<div class="delivery-note">'+(first?'<a href="#deliveries"><span>Next deadline · '+date(first.due)+'</span><strong>'+esc(first.title)+(due.length>1?' and '+(due.length-1)+' more':'')+'</strong><span>'+when(first)+' →</span></a>':'')+
-      (count?'<a href="#watchlist"><span>Product watchlist</span><strong>'+count+' changed pages to review</strong><span>Inspect →</span></a>':'')+'</div>';
+      (count?'<a href="#watchlist"><span>Product watchlist</span><strong>'+count+(count===1?' changed page':' changed pages')+' to review</strong><span>Inspect →</span></a>':'')+'</div>';
   }
   function badge(b){const el=document.getElementById('delivery-count');if(el)el.textContent=ordered(b?.items).length||'';}
   const link=(u,title='Open reference')=>/^https:\/\/[^\s]+$/.test(u||'')?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(title)+' ↗</a>':'';
@@ -39,7 +39,9 @@ window.DeliveryBoard=(()=>{
         const key=(u||ref.id||ref.title).toLowerCase().replace(/\/$/,'');
         const type=/dataset|archive|data layer/i.test(ref.kind)?'Dataset':/code|software|github/i.test(ref.kind+' '+u)?'Code':/model/i.test(ref.kind)?'Model':/paper|article/i.test(ref.kind)||/doi\.org/.test(u)?'Paper':/method/i.test(ref.kind)?'Method':'Other';
         if(!found.has(key))found.set(key,{title:ref.title,link:u,kind:type,models:[],status:'Watch',notes:ref.role||'',origin:ref.origin||ref.index||'Model guide'});
-        found.get(key).models.push(id);
+        // Peer models share leads for reading. Tag the model that recorded the lead, or else the model listing it.
+        const named=/^climatecheck\/([a-z0-9][a-z0-9_-]*)$/.exec(ref.origin||'')?.[1];
+        found.get(key).models.push(named&&Object.hasOwn(book,named)&&book[named].group==='climatecheck'?named:id);
       }
     }
     return Array.from(found.values()).map(r=>({...r,models:[...new Set(r.models)]})).sort((a,b)=>kinds.indexOf(a.kind)-kinds.indexOf(b.kind)||a.title.localeCompare(b.title));
@@ -49,6 +51,8 @@ window.DeliveryBoard=(()=>{
     const names=Object.fromEntries(Object.entries(book).map(([k,v])=>[k,v.name]));
     const models=Object.keys(book).filter(s=>book[s].group==='climatecheck');
     const label=k=>names[k]||k||'Standalone';
+    // ClimateCheck models first, then papers, each alphabetical by displayed name.
+    const subjects=Object.keys(book).sort((a,b)=>(book[a].group!=='climatecheck')-(book[b].group!=='climatecheck')||label(a).localeCompare(label(b)));
     const board=()=>data.deliveryBoard||{}, rows=()=>board()[group]||{};
     const leads=source?discover(book,projects):[];
     let mode='current',subject=names[id]?id:'',query='',kind='',limit=24;
@@ -57,7 +61,7 @@ window.DeliveryBoard=(()=>{
         'Plan work by model, paper, or standalone project. Each deliverable can have its own deadline and supporting work.')+
       '<div class="db-top"><div class="db-tabs" role="group" aria-label="View"></div><button class="primary" data-add>'+(source?'Add resource':'New deliverable')+'</button></div>'+
       '<div data-metrics class="db-metrics"></div><div class="db-filter"><label>Search<input type="search" placeholder="'+(source?'CMIP7, water levels, fire…':'Deliverable or project…')+'"></label><label>Project<select data-subject>'+
-      options([['','All projects'],...(source?models:Object.keys(book)).map(k=>[k,label(k)]),...(source?[]:[['-','Standalone']])],subject)+'</select></label><label>'+(source?'Resource':'Status')+'<select data-kind>'+
+      options([['','All projects'],...(source?models:subjects).map(k=>[k,label(k)]),...(source?[]:[['-','Standalone']])],subject)+'</select></label><label>'+(source?'Resource':'Status')+'<select data-kind>'+
       options([['','All'],...(source?kinds:states)],'')+'</select></label></div><p data-msg role="status"></p><div data-list></div><p class="meta">'+
       (source?'The three pinned public pages are checked daily for text changes. A change prompts review. It does not establish a data release. Discovery also draws on project inventories, shared research, and reading queues.':
       'Dates use Denver time. Editing a personal target leaves the Studio deadline unchanged. Choose Reminder only to keep an item in Deliverables and out of the project’s work queue.')+'</p>';
@@ -81,7 +85,7 @@ window.DeliveryBoard=(()=>{
       });
       if(!source)filtered.sort((a,b)=>(a.due||'z').localeCompare(b.due||'z')||Number(!!a.parent)-Number(!!b.parent));
       list.replaceChildren();
-      const info=document.createElement('p');info.className='meta';info.textContent=filtered.length+' results';list.append(info);
+      const info=document.createElement('p');info.className='meta';info.textContent=filtered.length+(filtered.length===1?' result':' results');list.append(info);
       if(filtered.length===0)list.insertAdjacentHTML('beforeend','<div class="panel">'+(mode==='changes'?'No outstanding page changes.':'No matching records. Try a different filter.')+'</div>');
       for(const r of filtered.slice(0,limit)){
         const el=document.createElement('article'),check=b.checks?.[r.id], parent=b.items?.[r.parent];
@@ -133,7 +137,7 @@ window.DeliveryBoard=(()=>{
       d.innerHTML='<form><div class="eyebrow">Private workspace</div><h2>'+(r.id?'Edit ':'Add ')+(source?'resource':'deliverable')+'</h2>'+
         field('Title','title','text','required maxlength="220"')+'<div class="db-pair">'+pick('Type','kind',source?kinds:types)+pick('Status','status',source?stages:r.id==='categories'?personal:states)+'</div>'+
         (source?'<fieldset><legend>Relevant models</legend>'+models.map(k=>'<label><input type="checkbox" name="models" value="'+esc(k)+'" '+(r.models?.includes(k)?'checked':'')+'>'+esc(label(k))+'</label>').join('')+'</fieldset>':
-          (locked?'<p>'+esc(label(r.subject))+' · '+esc(r.task)+'</p>':pick('Model or paper','subject',[['','Standalone'],...Object.keys(book).map(k=>[k,label(k)])])+pick('Parent deliverable','parent',[['','None'],...Object.values(rows()).filter(p=>p.id!==r.id&&open(p)).map(p=>[p.id,p.title])]))+
+          (locked?'<p>'+esc(label(r.subject))+' · '+esc(r.task)+'</p>':pick('Model or paper','subject',[['','Standalone'],...subjects.map(k=>[k,label(k)])])+pick('Parent deliverable','parent',[['','None'],...Object.values(rows()).filter(p=>p.id!==r.id&&open(p)).map(p=>[p.id,p.title])]))+
           '<div class="db-pair">'+field('Start','start','date')+field(locked?'Personal target':'Due','due','date')+'</div>')+
         field('Public link (optional)','link','url','maxlength="800" '+(r.reference?'readonly':''))+
         '<label>Next step, evidence, or limits<textarea name="notes" rows="4" maxlength="2400">'+esc(r.notes||'')+'</textarea></label>'+

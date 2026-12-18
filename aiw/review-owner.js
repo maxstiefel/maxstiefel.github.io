@@ -261,6 +261,16 @@ window.ReviewerOwner = (() => {
       (Number.isFinite(checked)?' · Checked '+html(new Date(checked).toLocaleDateString()):"")+'</small></div></details>';
   }
   const relationshipLabels={university:"University",center:"Research centre",collaborator:"Prior collaborator",literature:"Literature"};
+  const nameList=names=>names.length<3?names.join(" and "):names.slice(0,-1).join(", ")+", and "+names[names.length-1];
+  // Network-first is a preference. Newer proposals list eligible network people who were left out; older ones carry no note.
+  function networkNote(review){
+    const left=review.network_skipped, names=(Array.isArray(left?.names)?left.names:[])
+      .filter(name=>typeof name==="string"&&name.trim()).map(name=>name.trim());
+    if(!names.length)return null;
+    const line=(names.length===1?"1 person from your network was":names.length+" people from your network were")+
+      " eligible but not proposed: "+nameList(names);
+    return node("p",/[.!?]$/.test(line)?line:line+".","coauthor-network");
+  }
   function collaboratorPanel(layout,subject,job,title){
     const people=job.review.collaborators;
     const panel=node("section",undefined,"coauthor-panel");
@@ -271,8 +281,10 @@ window.ReviewerOwner = (() => {
       return;
     }
     if(people.length<5)panel.append(node("p","Only "+people.length+" candidates had enough supporting evidence. Review those matches before expanding the search."));
+    const note=networkNote(job.review);
+    if(note)panel.append(note);
     panel.append(node("p","Select people to see what they could contribute, questions to ask, and limitations to address together. This uses no additional tokens. Nobody is contacted."));
-    if(["firepol","esiil","climate_migration"].includes(subject.split("/")[0])){
+    if(job.byline===false){
       panel.append(node("p","The byline for this draft may be incomplete. Check who is already on the team before reaching out.","meta"));
     }
     const chosen=new Set(job.selected||[]), list=node("div",undefined,"coauthor-list");
@@ -445,22 +457,29 @@ window.ReviewerOwner = (() => {
           (job.model?" · "+job.model+" · "+job.effort+" reasoning":"")+
           (job.updated?" · "+new Date(job.updated).toLocaleString():"");
         if(!job.current)main.append(node("strong","The manuscript has changed since this request. Keep these editions separate."));
-        if(job.review){reviewResult(main,subject,job,doc.title);return;}
+        if(job.review){
+          if(job.earlier)main.append(node("p","Earlier proposal. The newer request did not finish.","meta"));
+          reviewResult(main,subject,job,doc.title);return;
+        }
         if(job.state==="available"){
           main.append(node("p",job.edits+" proposed edits · "+job.unmatched+" unmatched edits · "+job.gaps+" issues or unchecked items"+(Number.isInteger(job.candidateCount)?" · "+job.candidateCount+" potential coauthors":"")),
             button("Open private proposal",()=>load("read")));
         }
+        if(job.earlier)main.append(button("Open earlier proposal",()=>load("read")));
         if(job.state==="queued"||job.state==="running"){
           main.append(node("p","The AIW checks the subscription allowance and current project first. You can close this window and return to Final review pass for the result."),
             button("Refresh status",()=>load()));
           if(job.state==="queued")main.append(button("Withdraw request",()=>load("cancel")));
+          reviewGoals(main,job);
           return;
         }
         reviewGoals(main,job);
         main.append(node("p","Uses the highest reasoning setting on the strongest eligible model for the selected subscription. Academic OpenAI is checked first. Paid credits stay off."),
           node("p","This creates a private proposal. Your manuscript, reviewer editions, and invitations stay unchanged.","meta"));
+        const another=job.state==="available"||job.earlier;
         main.append(node("p",job.files.length+" working "+(job.files.length===1?"document":"documents")+" included.","meta"),
-          button(job.state==="available"?"Request another pass":"Request final pass",()=>load("request")));
+          button(another?"Request another pass":"Request final pass",()=>load("request")));
+        if(another)main.append(node("p","A new pass replaces the current proposal and its saved selection when it finishes.","meta"));
       }catch(err){
         if(!dlg.open)return;
         status.textContent=err.message||"Unable to check this manuscript.";
@@ -500,7 +519,7 @@ window.ReviewerOwner = (() => {
   }
   function directory(docs, activity, projects=[], checks={}) {
     const names=new Map(projects.map(p=>[p.group+"/"+p.id,p.name]));
-    return [["manuscript","Working manuscripts"],["model","ClimateCheck models"],["product","Served ClimateCheck products"],["methods","ClimateCheck methods"]].map(([kind,title])=>
+    return [["model","ClimateCheck models"],["product","Served ClimateCheck products"],["methods","ClimateCheck methods"],["manuscript","Working manuscripts"]].map(([kind,title])=>
       '<section class="panel flow reviewer-directory"><h2>'+title+'</h2><ul>'+docs.filter(d=>d.kind===kind).map(d=>
         '<li><h3>'+html(d.kind==='manuscript'?names.get(d.group+'/'+d.project)||d.project:d.title)+'</h3>'+
         (d.kind==='manuscript'?'<p>'+html(d.title)+'</p>':'')+'<div class="methods-actions">'+ownButtons(d,true)+'</div>'+

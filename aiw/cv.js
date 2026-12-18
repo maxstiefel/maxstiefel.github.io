@@ -14,6 +14,14 @@ function cvSectionEntries(section) {
     (row.date||row.venue?'<p class="meta">'+esc([row.date,row.venue].filter(Boolean).join(' · '))+'</p>':'')+
     (row.detail?'<p>'+esc(row.detail)+'</p>':'')+'</article>').join('')+'</div>';
 }
+// Name the publication feeds the last check could not reach. Say nothing when every feed was reached.
+function cvFeedStatus(feeds) {
+  if(!feeds || typeof feeds!=="object" || Array.isArray(feeds))return "";
+  const names=Object.keys(feeds).filter(name=>feeds[name]==="unavailable");
+  if(!names.length)return "";
+  const named=names.length<3 ? names.join(" and ") : names.slice(0,-1).join(", ")+", and "+names[names.length-1];
+  return '<p class="warnings">Not reached at the last check: '+esc(named)+'.</p>';
+}
 function cvPage() {
   const intro = heading("Academic","Curriculum vitae","Appointments, publications, presentations, teaching, and service.");
   if (!data) return intro + lockline();
@@ -34,7 +42,7 @@ function cvPage() {
     '<div data-cv-editor></div></section>';
   content+='<details class="panel"><summary>Publication monitoring</summary><p>New journal records with a matching author and institution enter the CV automatically. Other publication matches, organizer notices, and new presentation files can be reviewed here. Conferences attended without a public record can be entered above.</p>'+
     (monitor.checked ? '<p class="source">Last check · '+esc(date(monitor.checked))+'</p>':'')+
-    '</details>';
+    cvFeedStatus(monitor.feeds)+'</details>';
   return content;
 }
 function wireCV() {

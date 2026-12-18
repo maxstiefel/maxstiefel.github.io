@@ -454,7 +454,7 @@ function paper(a,p) {
     (articleMetadata(doc?.articleMetadata)?.outerHTML || "") +
     '<p><a href="'+href("reading",p.id+"/"+a.id)+'">Reading inbox for this paper</a></p>'+
     '<p><a href="'+href("article-workflow",p.id+"/"+a.id)+'">Article workflow and new passes</a></p>' +
-    (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare academic review</button></div>':"") +
+    (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open working manuscript</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare or manage reviewers</button></div>':"") +
     (ReviewerOwner.editionCheck?.(doc,data?.discussionChecks)||"") +
     pill(a.abstractKind || "Abstract", "plum") +
     '<p class="plain">' +
@@ -566,6 +566,15 @@ function evidence(p, t) {
       .join("")
   );
 }
+// Every model and project shows its latest progress on the left and its next work on the right.
+function progressPair(p, left) {
+  return '<div class="two"><section class="panel flow">' + left +
+    '</section><section class="panel flow"><div class="eyebrow">Direction</div><h2>Next work</h2><p class="plain">' +
+    esc(p.next || "Next step pending.") +
+    "</p>" +
+    (p.group === "climatecheck" && p.roadmapStatus && p.roadmapStatus!==p.status ? modelStageBadge(p) : (p.gate ? pill("Next gate · " + p.gate) : "")) +
+    "</section></div>";
+}
 function projectView(p, tab, ref) {
   const cc = p.group === "climatecheck",
     opts = [
@@ -610,12 +619,13 @@ function projectView(p, tab, ref) {
   if (cc && tab==="explainability") return h+explanationPage(p);
   if (p.setup && ["progress","guide","validation","timing"].includes(tab)) {
     if(tab==="timing")return h+evidence(p,"timing");
+    if(tab!=="progress")return h+setupScope(p,tab);
     const events=data.iterationTimeline?.projects.find(r=>r.group===p.group && r.id===p.id)?.events||[];
     const stage=data.modelDevelopmentWorkflow?.models[p.id]?.steps?.["4a"];
-    const next=p.next?'<h3>Next test</h3><p>'+esc(p.next)+'</p>':"";
-    return h+setupScope(p,tab)+(tab==="progress"?'<section class="panel flow"><h2>Research progress</h2><p>'+esc(stage?.note||"Awaiting the next project check.")+'</p>'+next+
+    const latest='<div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">'+esc(stage?.note||"Awaiting the next project check.")+'</p>'+
       '<a href="'+href("model-workflow",p.id)+'">Open workflow</a><h3>This week</h3>'+
-      ([...events].reverse().map(e=>'<p><strong>'+esc(e.title)+'</strong> · '+esc(time(e.at))+'</p><p>'+esc(e.detail)+'</p>').join("")||'<p>No activity recorded yet.</p>')+'</section>':"");
+      ([...events].reverse().map(e=>'<p><strong>'+esc(e.title)+'</strong> · '+esc(time(e.at))+'</p><p>'+esc(e.detail)+'</p>').join("")||'<p>No activity recorded yet.</p>');
+    return h+progressPair(p,latest)+setupScope(p,tab);
   }
   if (tab === "workflow") return h + ProjectDevelopment.workflow(data,cc?p.id:p.id+"/"+p.papers[0]?.id,p.group);
   if (tab === "messages") return h + ProjectMessages.panel(p) + '<p><a href="#project-intake/'+encodeURIComponent(p.id)+'">Prepare a project prompt</a></p>';
@@ -659,12 +669,7 @@ function projectView(p, tab, ref) {
         esc(date(finding.date)) + (finding.acceptedAt ? ' · Assessment accepted ' + esc(time(finding.acceptedAt)) : ' · Reviewed ' + esc(date(finding.reviewedAt))) + '</div>'
         : '<p class="plain">This edition has no separately verified finding. See the scientific review and validation results for the available evidence.</p>')
     : '<div class="eyebrow">Development</div><h2>Latest progress</h2><p class="plain">' + esc(p.summary) + '</p>';
-  h += '<div class="two"><section class="panel flow">' + progress +
-    '</section><section class="panel flow"><div class="eyebrow">Direction</div><h2>Next work</h2><p class="plain">' +
-    esc(p.next || "Next step pending.") +
-    "</p>" +
-    (cc && p.roadmapStatus && p.roadmapStatus!==p.status ? modelStageBadge(p) : (p.gate ? pill("Next gate · " + p.gate) : "")) +
-    "</section></div>";
+  h += progressPair(p, progress);
   if (cc) {
     h += '<section class="panel flow"><h2>Current project task</h2><p class="plain">'+esc(p.summary)+'</p>' +
       '<div class="meta">Task updated '+esc(date(p.updatedAt))+'</div></section>' + modelScope(p);

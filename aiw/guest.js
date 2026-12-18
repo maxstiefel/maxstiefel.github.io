@@ -45,7 +45,13 @@ const versionDescriptions={
   "Live v1 comparison archived":"A live response from version 1 was saved for comparison.",
   "Mapped in API configuration":"The API configuration maps requests to this product.",
   "Partly exposed in API configuration":"The API configuration exposes only part of the product.",
-  "Scoring code reviewed":"The code that computes the score has been reviewed."
+  "Scoring code reviewed":"The code that computes the score has been reviewed.",
+  "Study design":"The study and its independent tests are being planned. Its examples are hypothetical. No test results are available yet.",
+  "Observation timing check":"A test checked when station observations were recorded. It checked timestamps only. Data quality and agreement with independent values still need verification.",
+  "Arithmetic check":"A repeat calculation checked the scores for selected inputs. It does not establish predictive accuracy or agreement with scores delivered to clients.",
+  "Historical staging comparison":"An earlier staging candidate was compared with saved results. The comparison describes that package only. It does not establish the current production version.",
+  "Refresh method verified":"A benchmark reproduced an earlier delivery with the refresh method. It does not establish the accuracy of the refreshed data or confirm a production release.",
+  "Recorded property-service routes":"Versioned service code shows which source each regional route selects. A property response does not identify its source collection."
 };
 function modelStageGuide() {
   return '<section class="panel model-stage-guide"><h2>Model lifecycle</h2><ol>'+modelStages.map(([,name,detail])=>
@@ -160,7 +166,7 @@ function inviteExamples() {
     ["ClimateCheck science advisor","Please review the model guide, inputs, and validation results. Where does the evidence support the model’s intended use, and where would an independent comparison change your assessment?",true],
     ["Academic colleague","Please read the manuscript and add suggestions or comments directly in the shared article. This link opens the version selected for review. Your suggestions and comments appear here as you work.",false]
   ];
-  return '<section class="panel flow"><h2>Reviewer invitations</h2>'+examples.map(([label,body,link])=>'<details><summary>'+esc(label)+'</summary><p>'+esc(body)+'</p>'+(link?'<button type="button" data-climate-invite>Copy ClimateCheck access link</button>':'<p>Choose the paper and select <strong>Prepare academic review</strong> to generate its private article link.</p>')+'</details>').join("")+'</section>';
+  return '<section class="panel flow"><h2>Reviewer invitations</h2>'+examples.map(([label,body,link])=>'<details><summary>'+esc(label)+'</summary><p>'+esc(body)+'</p>'+(link?'<button type="button" data-climate-invite>Copy ClimateCheck access link</button>':'<p>Choose the paper and select <strong>Prepare or manage reviewers</strong> to generate its private article link.</p>')+'</details>').join("")+'</section>';
 }
 async function guestFeedback(doc) {
   const raw=Uint8Array.from(atob(doc.content),c=>c.charCodeAt(0));
