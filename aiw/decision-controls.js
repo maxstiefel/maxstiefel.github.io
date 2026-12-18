@@ -14,8 +14,48 @@ const DecisionControls = (() => {
     const context=[start?.[1],end>=0?decision.slice(end+1):"",recommendation>=0?stem.slice(recommendation):""].map(s=>s?.trim()).filter(Boolean).join(" ");
     return '<h3 class="plain">'+esc(heading)+'</h3>'+
       (context?'<p class="plain">'+esc(context)+'</p>':'')+
-      (instructions>0?'<details><summary>Full question and instructions</summary><p class="plain">'+esc(raw)+'</p></details>':'');
+      (instructions>0?'<details><summary>Full question and instructions</summary><p class="plain">'+esc(raw)+'</p></details>':'')+
+      documents(q);
   }
+  // A question can name project documents. The page shows their descriptions only; the laptop
+  // reads a text document from the project's own ledger reference and returns its text.
+  function documents(q) {
+    const docs=(q.documents||[]).filter(d=>Number.isInteger(d.index)&&d.label);
+    if(!docs.length)return '';
+    return '<div class="question-documents actions">'+docs.map(d=>'<button type="button" data-question-document="'+d.index+'">Show '+esc(d.label)+'</button>').join('')+
+      '<span class="meta" role="status"></span></div>';
+  }
+  function showDocument(label,result) {
+    const dlg=document.createElement('dialog');
+    dlg.className='question-document-dialog';
+    dlg.style.maxWidth='min(880px, 94vw)';
+    dlg.innerHTML='<form method="dialog" class="flow"><button class="close" type="button" aria-label="Close">×</button><h2></h2><p></p><pre></pre></form>';
+    const dispose=()=>dlg.remove();
+    dlg.querySelector('.close').onclick=()=>{dlg.close();dispose();};
+    dlg.querySelector('h2').textContent=label;
+    dlg.querySelector('p').textContent=result.truncated?'This is the first part of the document. The rest stays on the laptop.':'Read-only copy from the project folder on the laptop.';
+    const text=dlg.querySelector('pre');
+    text.style.whiteSpace='pre-wrap';text.style.overflowWrap='anywhere';text.style.maxHeight='65vh';text.style.overflow='auto';
+    text.textContent=result.text;
+    dlg.addEventListener('close',dispose,{once:true});
+    document.body.append(dlg);dlg.showModal();
+  }
+  document.addEventListener('click', async e=>{
+    const trigger=e.target.closest('[data-question-document]');
+    if(!trigger||trigger.disabled)return;
+    const card=trigger.closest('.question'), status=trigger.parentElement.querySelector('[role=status]');
+    const q=records().find(p=>p.group===card?.dataset.group&&p.id===card?.dataset.project)?.questions?.find(x=>x.id===card.dataset.ref);
+    const doc=q?.documents?.find(d=>String(d.index)===trigger.dataset.questionDocument);
+    if(!doc)return;
+    trigger.disabled=true;status.textContent='Opening the document…';
+    try{
+      const result=await window.ObservatoryOwnerCommand({action:'question.document',group:card.dataset.group,project:card.dataset.project,id:q.id,revision:q.revision,index:doc.index});
+      if(result.error)throw Error(result.error);
+      status.textContent='';
+      showDocument(doc.label,result);
+    }catch(err){status.textContent=err.message||'The laptop companion could not open this document.';}
+    finally{trigger.disabled=false;}
+  });
   function answerFields(q, saved = "") {
     const options=q.choices || [];
     const delegated=saved===delegation;
