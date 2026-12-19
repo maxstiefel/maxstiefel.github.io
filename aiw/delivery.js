@@ -22,7 +22,8 @@ window.DeliveryBoard=(()=>{
     return '<div class="delivery-note">'+(first?'<a href="#deliveries"><span>Next deadline · '+date(first.due)+'</span><strong>'+esc(first.title)+(due.length>1?' and '+(due.length-1)+' more':'')+'</strong><span>'+when(first)+' →</span></a>':'')+
       (count?'<a href="#watchlist"><span>Product watchlist</span><strong>'+count+(count===1?' changed page':' changed pages')+' to review</strong><span>Inspect →</span></a>':'')+'</div>';
   }
-  function badge(b){const el=document.getElementById('delivery-count');if(el)el.textContent=ordered(b?.items).length||'';}
+  // Steps of a provisional review cycle are drafts under one deliverable, so the menu count leaves them out.
+  function badge(b){const el=document.getElementById('delivery-count');if(el)el.textContent=ordered(b?.items).filter(r=>!(r.status==='Provisional'&&r.parent)).length||'';}
   const link=(u,title='Open reference')=>/^https:\/\/[^\s]+$/.test(u||'')?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(title)+' ↗</a>':'';
   const pill=t=>'<span class="db-pill">'+esc(t)+'</span>';
   const options=(a,value)=>a.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'"'+(value===v?' selected':'')+'>'+esc(t)+'</option>';}).join('');
@@ -64,7 +65,7 @@ window.DeliveryBoard=(()=>{
       options([['','All projects'],...(source?models:subjects).map(k=>[k,label(k)]),...(source?[]:[['-','Standalone']])],subject)+'</select></label><label>'+(source?'Resource':'Status')+'<select data-kind>'+
       options([['','All'],...(source?kinds:states)],'')+'</select></label></div><p data-msg role="status"></p><div data-list></div><p class="meta">'+
       (source?'The three pinned public pages are checked daily for text changes. A change prompts review. It does not establish a data release. Discovery also draws on project inventories, shared research, and reading queues.':
-      'Dates use Denver time. Editing a personal target leaves the Studio deadline unchanged. Choose Reminder only to keep an item in Deliverables and out of the project’s work queue. Provisional deadlines wait for your review and stay out of the AIW; switch one to Planned to send it to its project.')+'</p>';
+      'Dates use Denver time. Editing a personal target leaves the Studio deadline unchanged. Choose Reminder only to keep an item in Deliverables and out of the project’s work queue. Provisional deadlines wait for your review and stay out of the AIW. Switch a deliverable to Planned to send it, with its provisional steps, to its project; Archived drops them together.')+'</p>';
     const find=q=>root.querySelector(q), msg=find('[data-msg]'), list=find('[data-list]');
     const tabs=source?[['current','Following'],['discover','Discover'],['changes','Changed']]:[['current','Open'],['soon','Within 30 days'],['done','Delivered & archived']];
     const controls=find('.db-tabs');
