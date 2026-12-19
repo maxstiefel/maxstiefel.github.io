@@ -474,7 +474,7 @@ window.ReviewerOwner = (() => {
           return;
         }
         reviewGoals(main,job);
-        main.append(node("p","Uses the highest reasoning setting on the strongest eligible model for the selected subscription. Academic OpenAI is checked first. Paid credits stay off."),
+        main.append(node("p","Uses the strongest eligible model for the selected subscription at high reasoning, never above xhigh. Academic OpenAI is checked first. Paid credits stay off."),
           node("p","This creates a private proposal. Your manuscript, reviewer editions, and invitations stay unchanged.","meta"));
         const another=job.state==="available"||job.earlier;
         main.append(node("p",job.files.length+" working "+(job.files.length===1?"document":"documents")+" included.","meta"),
