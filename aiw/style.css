@@ -1820,3 +1820,6 @@ dialog .primary {
 .daily-science-list h4 { margin: 0; font-size: 1rem; }
 .daily-science-list .report-prose p { margin: .5rem 0; }
 .daily-science-list li > a { font-size: .88rem; }
+
+/* Academic exhibits (2026-12-18): long links in related progress wrap on phones. */
+.exhibit li{overflow-wrap:anywhere}

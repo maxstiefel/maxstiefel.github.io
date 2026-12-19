@@ -445,6 +445,23 @@ function groupView(g, tab) {
       .join("")
   );
 }
+// Academic exhibits (Max, 2026-12-18): shared working documents with the manuscript review room's suggestions,
+// comments and replies. No AIW turn edits them. "Related progress" lists advancing turns in related projects.
+function exhibitsFor(p) {
+  return (data?.academicExhibits||[]).filter(x=>x.project===p.id);
+}
+function exhibitCard(x) {
+  const doc=data?.reviewDocuments?.find(d=>d.id===x.document);
+  const progress=(x.progress||[]).map(r=>'<li><strong>'+esc(r.name)+'</strong> · '+esc(date(r.at))+'<br>'+esc(r.finding)+'</li>').join("");
+  const versions=(x.codebook||[]).map(v=>'<li>'+esc(v.version)+' · frozen '+esc(v.frozen)+' · '+esc(v.change)+'</li>').join("");
+  return '<article class="panel flow exhibit"><div class="eyebrow">Exhibit</div><h2>'+esc(x.title)+'</h2><p class="plain">'+esc(x.purpose)+'</p>'+
+    (doc?'<div><button type="button" data-review-document="'+esc(doc.id)+'">Open exhibit</button> <button type="button" data-prepare-academic="'+esc(doc.id)+'">Prepare or manage reviewers</button></div>'
+      :'<p class="warnings">The exhibit document is unavailable at this refresh.</p>')+
+    '<p class="meta">Reviewers can suggest wording, comment on a passage and reply to each other. No AIW turn edits this exhibit; agreed wording is copied into the codebook by hand.</p>'+
+    '<h3>Codebook versions</h3>'+(versions?'<ul>'+versions+'</ul>':'<p>No frozen codebook version is recorded.</p>')+
+    '<h3>Related progress in the academic projects</h3>'+(progress?'<ul>'+progress+'</ul>':'<p>No related advancing turn in the last 120 days.</p>')+
+    '<p class="meta">Completed turns that advanced and mention the codebook, the strategy definitions or a relabelling, newest first. Check each before relying on it.</p></article>';
+}
 function paper(a,p) {
   const doc=data?.reviewDocuments?.find(d=>d.id==="article/"+p.id+"/"+a.id);
   return (
@@ -589,7 +606,7 @@ function projectView(p, tab, ref) {
             ["validation", "Validation"],
             ["timing", "Processing time"],
           ]
-        : [["articles", "Articles"],["workflow", "Article workflow"]]),
+        : [["articles", "Articles"],...(exhibitsFor(p).length?[["exhibits","Exhibits"]]:[]),["workflow", "Article workflow"]]),
       ["questions", "Questions (" + questions(p).length + ")"],
       ["messages", "Message project"],
     ];
@@ -630,6 +647,7 @@ function projectView(p, tab, ref) {
   if (tab === "workflow") return h + ProjectDevelopment.workflow(data,cc?p.id:p.id+"/"+p.papers[0]?.id,p.group);
   if (tab === "messages") return h + ProjectMessages.panel(p) + '<p><a href="#project-intake/'+encodeURIComponent(p.id)+'">Prepare a project prompt</a></p>';
   if (tab === "reviewers") return h + ReviewerOwner.panel(data.reviewDocuments||[],p.group,p.id);
+  if (tab === "exhibits") return h + exhibitsFor(p).map(exhibitCard).join("");
   if (tab === "guide") {
     return h+guideBriefLinks(p)+modelGuide(p);
   }
