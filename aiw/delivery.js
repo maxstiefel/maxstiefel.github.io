@@ -1,7 +1,7 @@
 "use strict";
 window.DeliveryBoard=(()=>{
   const personal=['Reminder only','Delivered','Archived'];
-  const states=['Planned','In progress','Needs input','For review',...personal];
+  const states=['Planned','In progress','Needs input','For review','Provisional',...personal];
   const stages=['Watch','Evaluate','Pilot','In use','Set aside'];
   const types=['Project','Subproject','Product','Paper','Task','Subproduct'];
   const kinds=['Dataset','Model','Code','Paper','Method','Other'];
@@ -16,7 +16,7 @@ window.DeliveryBoard=(()=>{
   const ordered=rows=>Object.values(rows||{}).filter(open).sort((a,b)=>(a.due||'z').localeCompare(b.due||'z'));
   const changes=b=>Object.values(b?.sources||{}).filter(r=>{const m=b.checks?.[r.id];return m?.changed&&r.seen!==m.digest;});
   function summary(b){
-    const rows=ordered(b?.items).filter(r=>r.status!=='Reminder only'), first=rows.find(r=>r.due), count=changes(b).length;
+    const rows=ordered(b?.items).filter(r=>!['Reminder only','Provisional'].includes(r.status)), first=rows.find(r=>r.due), count=changes(b).length;
     if(!first&&!count)return '';
     const due=first?rows.filter(r=>r.due===first.due):[];
     return '<div class="delivery-note">'+(first?'<a href="#deliveries"><span>Next deadline · '+date(first.due)+'</span><strong>'+esc(first.title)+(due.length>1?' and '+(due.length-1)+' more':'')+'</strong><span>'+when(first)+' →</span></a>':'')+
@@ -64,7 +64,7 @@ window.DeliveryBoard=(()=>{
       options([['','All projects'],...(source?models:subjects).map(k=>[k,label(k)]),...(source?[]:[['-','Standalone']])],subject)+'</select></label><label>'+(source?'Resource':'Status')+'<select data-kind>'+
       options([['','All'],...(source?kinds:states)],'')+'</select></label></div><p data-msg role="status"></p><div data-list></div><p class="meta">'+
       (source?'The three pinned public pages are checked daily for text changes. A change prompts review. It does not establish a data release. Discovery also draws on project inventories, shared research, and reading queues.':
-      'Dates use Denver time. Editing a personal target leaves the Studio deadline unchanged. Choose Reminder only to keep an item in Deliverables and out of the project’s work queue.')+'</p>';
+      'Dates use Denver time. Editing a personal target leaves the Studio deadline unchanged. Choose Reminder only to keep an item in Deliverables and out of the project’s work queue. Provisional deadlines wait for your review and stay out of the AIW; switch one to Planned to send it to its project.')+'</p>';
     const find=q=>root.querySelector(q), msg=find('[data-msg]'), list=find('[data-list]');
     const tabs=source?[['current','Following'],['discover','Discover'],['changes','Changed']]:[['current','Open'],['soon','Within 30 days'],['done','Delivered & archived']];
     const controls=find('.db-tabs');
@@ -141,7 +141,7 @@ window.DeliveryBoard=(()=>{
           '<div class="db-pair">'+field('Start','start','date')+field(locked?'Personal target':'Due','due','date')+'</div>')+
         field('Public link (optional)','link','url','maxlength="800" '+(r.reference?'readonly':''))+
         '<label>Next step, evidence, or limits<textarea name="notes" rows="4" maxlength="2400">'+esc(r.notes||'')+'</textarea></label>'+
-        '<p class="meta">'+(source?'Active notes go to the relevant projects.':'Reminder only stays in your inbox. Other open items go to the selected project.')+' Leave credentials and private review links out.</p><p role="status"></p><div class="db-top"><button type="button">Cancel</button><button class="primary">Save</button></div></form>';
+        '<p class="meta">'+(source?'Active notes go to the relevant projects.':'Reminder only stays in your inbox. Provisional stays here, out of the AIW, until you switch it to Planned. Other open items go to the selected project.')+' Leave credentials and private review links out.</p><p role="status"></p><div class="db-top"><button type="button">Cancel</button><button class="primary">Save</button></div></form>';
       root.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.querySelector('button').onclick=()=>d.close();
       const f=d.querySelector('form'),fields=f.elements;
       if(!source&&!locked)fields.namedItem('parent').onchange=()=>{const par=rows()[fields.namedItem('parent').value];if(par)fields.namedItem('subject').value=par.subject;};
