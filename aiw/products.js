@@ -17,12 +17,21 @@ function guideBriefLinks(model) {
 function briefText(value) {
   return Array.isArray(value) ? list(value) : '<p>'+esc(value)+'</p>';
 }
+// Max, 2026-12-18 (ledger row 19): one plain line per version saying where its data comes from, taken from the
+// version's recorded "Source" value with the date it was recorded. Versions with no recorded value, or one that says
+// "Not stated", show no line.
+function dataOrigin(v) {
+  const value=String((v.diagram||[]).find(d=>d?.label==="Source")?.value??"").trim();
+  if(!value||/^not stated/i.test(value))return "";
+  const asOf=String(v.asOf||"").slice(0,10);
+  return '<p class="data-origin"><strong>Where the data comes from'+(asOf?' (as of '+esc(asOf)+')':'')+':</strong> '+esc(value)+'</p>';
+}
 function briefVersion(p,v) {
   const model=v.kind==="development"?rows("climatecheck").find(m=>m.id===v.modelId):null;
   const examples=v.examples||[];
   const charts=(v.charts||[]).filter(c=>c.values?.length);
   return '<article class="panel flow product-version"><div class="card-top">'+pill(catalogVersionKind(v), v.kind==="development"?"plum":"")+
-    '<span class="meta">'+esc(v.asOf||"")+'</span></div><h2>'+esc(v.label)+'</h2><p class="lead">'+esc(v.headline)+'</p>'+
+    '<span class="meta">'+esc(v.asOf||"")+'</span></div><h2>'+esc(v.label)+'</h2><p class="lead">'+esc(v.headline)+'</p>'+dataOrigin(v)+
     (v.pdf?'<div class="brief-actions"><button type="button" class="primary" data-brief-preview>View one-page brief</button><button type="button" data-brief-pdf="'+esc(v.id)+'">Download PDF</button>'+
       (v.briefWord?'<button type="button" data-brief-file="docx">Download Word</button>':'')+
       (v.briefMarkdown?'<button type="button" data-brief-file="md">Download Markdown</button>':'')+'</div>':'')+

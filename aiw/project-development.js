@@ -181,20 +181,22 @@ const ProjectDevelopment = (() => {
       finally{pending=false;update();}
     };
   }
-  // Max asked for sources to stay out of visible text. As in the activity timeline, a summary drops a final "Source:"
-  // or "Sources:" sentence that follows other text, because it lists documents, not a finding. "Official source:" and
-  // "Original source:" are the same label. "Inspected sources:" reports work done, so it stays, as do a lower-case
-  // "sources:", a summary that is only a list, and a list with more text after it. Search still reads the full record.
-  const closingSources=/[.!?]["”’)\]]*\s+((?:(?:Official|Original) s|S)ources?:\s)/g;
-  // Another sentence, line, or heading after the label means the list is not final.
-  const laterText=/[.!?]["”’)\]]*\s+(?=[A-Z])|\n[ \t]*(?=[A-Z#\n])/g;
-  function withoutClosingSources(value) {
+  // Max asked for sources to stay out of visible text. As in the activity timeline, a summary drops a "Source:" or
+  // "Sources:" sentence that follows other text, because it lists documents, not a finding. On 2026-12-18 Max asked
+  // for these to go wherever they sit, not only at the end. "Official source:" and "Original source:" are the same
+  // label. "Inspected sources:" reports work done, so it stays, as do a lower-case "sources:" and a summary that is
+  // only a list. Search still reads the full record.
+  const sourceLabel=/[.!?]["”’)\]]*\s+((?:(?:Official|Original) s|S)ources?:\s)/;
+  // The source sentence ends where another sentence, line, or heading starts. A full stop after a single capital
+  // letter ("U.S."), "et al." or "e.g."/"i.e." is not a sentence end.
+  const sourceEnd=/(?<!\b[A-Z])(?<!\bal)(?<!e\.g)(?<!i\.e)[.!?]["”’)\]]*(?=\s+[A-Z])|\n[ \t]*(?=[A-Z#\n])/g;
+  function withoutSources(value) {
     let text=String(value??"");
-    for(let labels;(labels=[...text.matchAll(closingSources)]).length;){
-      const last=labels[labels.length-1], end=last.index+last[0].length;
-      laterText.lastIndex=end;
-      if(laterText.test(text))break;
-      text=text.slice(0,end-last[1].length).trimEnd();
+    for(let label;(label=sourceLabel.exec(text));){
+      const start=label.index+label[0].length-label[1].length, head=text.slice(0,start).trimEnd();
+      sourceEnd.lastIndex=start+label[1].length;
+      const end=sourceEnd.exec(text);
+      text=end?head+text.slice(end[0].startsWith("\n")?end.index:end.index+end[0].length):head;
     }
     return text;
   }
@@ -214,7 +216,7 @@ const ProjectDevelopment = (() => {
       const terms=search.value.toLowerCase().split(/\s+/).filter(Boolean);
       const matches=items.filter(r=>(!select.value||r.kind===select.value)&&terms.every(t=>[r.id,r.origin,r.title,r.summary,...(r.tags||[])].join(" ").toLowerCase().includes(t)));
       document.querySelector("#dev-count").textContent=matches.length+" matching record"+(matches.length===1?"":"s");
-      document.querySelector("#dev-results").innerHTML=matches.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.origin)+' · '+esc(r.kind)+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(withoutClosingSources(r.summary))+'</p>'+
+      document.querySelector("#dev-results").innerHTML=matches.map(r=>'<article class="dev-item"><div class="eyebrow">'+esc(r.origin)+' · '+esc(r.kind)+'</div><h3>'+esc(r.title)+'</h3><p>'+esc(withoutSources(r.summary))+'</p>'+
         (r.recipient?'<p>To '+esc(r.recipient)+'</p>':'')+'<details><summary>Evidence and related work</summary>'+
         [items.find(x=>x.id===r.parent),...items.filter(x=>x.parent===r.id)].filter(Boolean).map(x=>'<p>'+esc(x.origin)+' · '+esc(x.title)+'</p>').join("")+'</details></article>').join("") || '<p class="empty">No matching records.</p>';
     };

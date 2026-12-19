@@ -111,7 +111,7 @@ function refreshInboxCounts() {
   if (climateGuest) return;
   if($("#reading-count"))$("#reading-count").textContent=data?ReadingInbox.count(data.readingInbox):"";
   $("#inbox-count").textContent = data ? allQuestions().length : "";
-  $("#task-count").textContent = data ? TaskInbox.collect({projects:records(),questions,reviewDocuments:data.reviewDocuments,reviewActivity:data.reviewActivity,href}).length : "";
+  $("#task-count").textContent = data ? TaskInbox.collect({projects:records(),questions,reviewDocuments:data.reviewDocuments,reviewActivity:data.reviewActivity,board:data.deliveryBoard,href}).length : "";
 }
 const allQuestions = () =>
   records().flatMap((p) => questions(p).filter(q => !TaskInbox.isOwnerTask(q)).map((q) => ({ p, q })));
@@ -960,7 +960,7 @@ function route() {
     : g === "compute" ? '<section id="compute-usage"></section>'
     : g === "maintenance" ? AIMaintenance.panel()
     : g === "reading" ? heading("Workspace","Reading inbox","Papers from the past ten years are ranked by topic, recency, and citations per year. A new search starts when fewer than five papers remain unread. Citation counts vary by index.")+'<section class="panel" id="reading-inbox"></section>'
-    : g === "tasks" ? TaskInbox.render({projects: records(), questions, reviewDocuments: data.reviewDocuments, reviewActivity: data.reviewActivity, systems: data.systems, group: id, href})
+    : g === "tasks" ? TaskInbox.render({projects: records(), questions, reviewDocuments: data.reviewDocuments, reviewActivity: data.reviewActivity, board: data.deliveryBoard, systems: data.systems, group: id, href})
     : g === "previews" ? AudiencePreviews.panel(data)
     : g === "cv" ? cvPage() : g === "reviewers" ? heading("Workspace","External review","Choose a working document to prepare a reviewer copy or decide on returned suggestions.")+(data?inviteExamples()+ReviewerOwner.directory(data.reviewDocuments||[],data.reviewActivity||{},records(),data.discussionChecks):lockline())
     : g === "products" ? productsPage(id,tab) : g === "methods" ? (data ? methodsPage() : heading("ClimateCheck","Methods document","")+lockline()) : g === "usage"

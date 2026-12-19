@@ -58,12 +58,29 @@ window.TaskInbox = (() => {
     };
   }
 
-  function collect({projects = [], questions, reviewDocuments = [], reviewActivity = {}, href}) {
+  // Max, 2026-12-18: every follow-up he has to remember belongs in this inbox. Deliverables items saved as
+  // "Reminder only" are his own reminders, so they are listed here, soonest date first, until he marks them
+  // delivered or archived.
+  function reminders(board, projects, href) {
+    const rows = Object.values(board?.items || {}).filter(r => r && r.status === "Reminder only" && r.id && r.title);
+    rows.sort((a, b) => (!a.due) - (!b.due) || String(a.due).localeCompare(String(b.due)) || clean(a.title).localeCompare(clean(b.title)));
+    return rows.map(r => {
+      const p = projects.find(project => project.id === r.subject);
+      return {
+        key: "reminder/" + r.id, group: p?.group || "", project: r.subject || "", name: p?.name || "",
+        kind: "reminder", label: "Reminder", title: clean(r.title), notes: clean(r.notes), due: r.due || "",
+        to: href("deliveries", p ? r.subject : ""), button: "Open in Deliverables",
+      };
+    });
+  }
+
+  function collect({projects = [], questions, reviewDocuments = [], reviewActivity = {}, board, href}) {
     const items = new Map();
     const add = item => items.set(item.key, item);
     for (const project of projects) {
       for (const q of questions(project)) if (isOwnerTask(q)) add(ledgerTask(project, q, href));
     }
+    for (const reminder of reminders(board, projects, href)) add(reminder);
     for (const doc of reviewDocuments) {
       const pending = reviewActivity[doc.id]?.pending;
       if (!Number.isSafeInteger(pending) || pending <= 0) continue;
@@ -88,7 +105,7 @@ window.TaskInbox = (() => {
     const tabs = [["", "Both AIWs"], ...Object.entries(portfolios)].map(([id, name]) =>
       '<a href="' + esc(options.href("tasks", id)) + '"' + (id === group ? ' class="active" aria-current="page"' : "") +
       '>' + esc(name) + ' <span>' + items.filter(task => !id || task.group === id).length + '</span></a>');
-    const sections = [["action", "Actions for you"], ["review", "Returned feedback"]];
+    const sections = [["action", "Actions for you"], ["reminder", "Your reminders"], ["review", "Returned feedback"]];
     const content = sections.map(([kind, name]) => {
       const tasks = visible.filter(task => task.kind === kind);
       if (!tasks.length) return "";
@@ -96,22 +113,25 @@ window.TaskInbox = (() => {
         const control = task.document
           ? '<button type="button" data-returned-review="' + esc(task.document) + '">' + task.button + '</button>'
           : '<a class="button" href="' + esc(task.to) + '">' + task.button + '</a>';
-        return '<li class="panel"><div class="task-detail"><p class="meta">' + esc(portfolios[task.group]) + ' · ' + esc(task.name) +
+        const where = [portfolios[task.group], task.name].filter(Boolean).join(" · ");
+        return '<li class="panel"><div class="task-detail"><p class="meta">' + esc(task.kind === "reminder"
+          ? [where || "Personal reminder", task.due ? "Due " + task.due : "No date set"].join(" · ")
+          : portfolios[task.group] + ' · ' + task.name) +
           (task.optional ? ' · Optional' : '') + '</p>' + (task.paper ? '<p class="task-paper">' + esc(task.paper) + '</p>' : '') +
-          '<h3>' + esc(task.title) + '</h3>' + (task.unlock ? '<p class="task-unlock"><strong>What it unlocks</strong> ' + esc(task.unlock) + '</p>' : '') +
+          '<h3>' + esc(task.title) + '</h3>' + (task.notes ? '<p>' + esc(task.notes) + '</p>' : '') + (task.unlock ? '<p class="task-unlock"><strong>What it unlocks</strong> ' + esc(task.unlock) + '</p>' : '') +
           (task.steps?.length ? '<details><summary>Project instructions</summary><ol>' + task.steps.map(step => '<li>' + esc(step) + '</li>').join("") + '</ol>' +
             (task.label === "File request" ? '<p>Use the file handoff to share the path where you saved the download.</p>' : '') + '</details>' : '') +
           '</div>' + control + '</li>';
       }).join("") + '</ul></section>';
     }).join("");
-    return heading("Workspace", "Task inbox", "Open requests for you and reviewer feedback that needs your attention.") +
+    return heading("Workspace", "Task inbox", "Open requests for you, your reminders, and reviewer feedback that needs your attention.") +
       '<div class="task-inbox"><nav class="tabs" aria-label="Filter tasks by portfolio">' + tabs.join("") + '</nav>' +
       (cached ? '<p class="warnings">ClimateCheck tasks are from the last available Studio records.</p>' : "") +
       (unread.length ? '<p class="warnings">Task records were unavailable for ' + unread.map(p => esc(p.name)).join(", ") +
         ' at the last refresh.</p>' : "") +
       (content || '<p class="empty">' + (unread.length || cached || !scoped.length ? "No open tasks in the available records." :
         "Across " + scoped.length + (scoped.length === 1 ? " project" : " projects") +
-        ", there are no personal tasks or returned review suggestions awaiting you.") + '</p>') + '</div>';
+        ", there are no personal tasks, reminders or returned review suggestions awaiting you.") + '</p>') + '</div>';
   }
 
   return {collect, render, isOwnerTask};
