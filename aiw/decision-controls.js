@@ -1,8 +1,11 @@
 "use strict";
 const DecisionControls = (() => {
   const delegation="I delegate this decision to the project AIW. Compare the viable options against the project’s goals, evidence, and constraints. Choose the most scientifically defensible option, document the evidence and uncertainty, and proceed within existing permissions. If a required fact or approval is missing, identify it and continue the work that can proceed.";
+  const SOFT_BREAK=/([^\n])[ \t]*\n(?![ \t]*(?:\n|\d+\.\s|[-*\u2022]\s|(?:What to do|Paper|Decision|Unlocks|If deferred|Choices(?: \(select all that apply\))?|Recommended(?: choice| option)?|Context|Why|Options)\s*:))[ \t]*/g;
   function questionText(q) {
-    const raw=q.text.trim();
+    // ClimateCheck ledgers hard-wrap each question at 88 characters. Rejoin those soft breaks so
+    // the page wraps the text; keep a break that starts a list item or a labelled field.
+    const raw=q.text.trim().replace(SOFT_BREAK,"$1 ");
     const instructions=raw.search(/(?:^|\s)(?:What to do:|(?:\d+\.\s*)?(?:Decision|Unlocks|If deferred|Choices(?: \(select all that apply\))?):)/im);
     const stem=(instructions>0?raw.slice(0,instructions):raw).replace(/^#+\s*/,"").trim();
     const recommendation=stem.search(/\s+Recommended(?: choice| option)?\s*:/i);
